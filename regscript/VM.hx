@@ -120,7 +120,7 @@ class VM {
 	@:noCompletion inline function _findFallbackSlot(name:String):Int {
 		var slot = this.globals.get(name);
 		if(slot == null) {
-			if(this.nextGlobalSlot >= REGISTERS_START) @:nullSafety(Off) this.error("Too many globals");
+			if(this.nextGlobalSlot >= REGISTERS_START) this.error("Too many globals");
 			slot = this.nextGlobalSlot++;
 			this.globals.set(name, slot);
 		}
@@ -131,7 +131,7 @@ class VM {
 	@:noCompletion inline function _findSlot(name:String):Int {
 		final slot = this.globals.get(name);
 		return (slot != null) ? slot : {
-			@:nullSafety(Off) this.error('Unknown identifier: ${name}');
+			this.error('Unknown identifier: ${name}');
 			-1;
 		};
 	}
@@ -139,7 +139,7 @@ class VM {
 	var loadedProtos:Array<FunctionProto> = [];
 	function loadConstants(fn:FunctionProto):FunctionProto {
 		if (fn.constantsStart >= 0) return fn;
-		if (this.nextConstantSlot + fn.constants.length > MAX_CONSTS) @:nullSafety(Off) this.error("Too many constants");
+		if (this.nextConstantSlot + fn.constants.length > MAX_CONSTS) this.error("Too many constants");
 
 		fn.constantsStart = this.nextConstantSlot;
 		loadedProtos.push(fn);
@@ -179,6 +179,7 @@ class VM {
 		#else
 		throw new Error(msg, fileName);
 		#end
+		return null; // stops null safety from complaining
 	}
 
 	/** Switches the current frame **/
@@ -338,7 +339,7 @@ class VM {
 
 	/** for `div` and `mod`. if given arg is 0, throw :3**/
 	inline function nonZero<T>(v:T):T { // generics :D
-		if ((cast v : Float) == 0) @:nullSafety(Off) this.error("division by zero");
+		if ((cast v : Float) == 0) this.error("division by zero");
 		return v;
 	}
 	
@@ -352,7 +353,7 @@ class VM {
 			case _:
 		}
 
-		@:nullSafety(Off) this.error('Cannot perform arithmetic on $l and $r');
+		this.error('Cannot perform arithmetic on $l and $r');
 	}
 
 	function undoCallClosure(depth:Int, first:Int, oldClosure:Null<Closure>, oldFirst:Int, oldPc:Int):Void {
@@ -370,11 +371,11 @@ class VM {
 		// actually enforcing arity when calling a closure
 		// oh wait, we should impl rest. y'know, the (...args) stuffs
 		if (arity != proto.arity) {
-			@:nullSafety(Off) this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
+			this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
 		}
 
 		if (this.callDepth >= MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
-			@:nullSafety(Off) this.error("stack overflow");
+			this.error("stack overflow");
 		}
 	}
 
@@ -422,7 +423,7 @@ class VM {
 		if(fn is FunctionProto) return this.callClosure(new Closure(cast fn, []), args);
 		if(Reflect.isFunction(fn)) return Reflect.callMethod(null, fn, args);
 
-		@:nullSafety(Off) this.error("cant call "+fn);
+		this.error("cant call "+fn);
 
 		return null;
 	}
@@ -499,23 +500,23 @@ class VM {
 	}
 
 	function getField(obj:Dynamic, field:String):Dynamic {
-		if(obj == null) @:nullSafety(Off) this.error('Invalid access to field $field');
+		if(obj == null) this.error('Invalid access to field $field');
 		// :bypassAccessor stuff would go here :3
 		return Reflect.getProperty(obj, field);
 	}
 
 	function setField(obj:Dynamic, field:String, value:Dynamic):Void {
-		if(obj==null) @:nullSafety(Off) this.error('Invalid access to field $field');
+		if(obj==null) this.error('Invalid access to field $field');
 		Reflect.setProperty(obj, field, value);
 	}
 
 	function callField(obj:Dynamic, field:String, args:Array<Dynamic>):Dynamic {
-		if(obj==null) @:nullSafety(Off) this.error('Invalid access to field $field');
+		if(obj==null) this.error('Invalid access to field $field');
 
 		final prop = Reflect.getProperty(obj, field);
 		final func:Dynamic = this._toHaxe(prop);
 
-		if(!Reflect.isFunction(func)) @:nullSafety(Off) this.error('$field is not a function');
+		if(!Reflect.isFunction(func)) this.error('$field is not a function');
 
 		return Reflect.callMethod(obj, func, args);
 	}
@@ -570,7 +571,7 @@ class VM {
 						} else {
 							if(closure == null) {
 								syncPc();
-								@:nullSafety(Off) this.error("parent closure needed for NEW_CLOSURE");
+								this.error("parent closure needed for NEW_CLOSURE");
 							} else {
 								final parent:Closure = closure;
 								upvals.push(parent.upvalues[desc.parentSlot]);
@@ -616,18 +617,13 @@ class VM {
 					final closure = this.currentClosure;
 					if (closure != null) {
 						readUpvalue(slotA, (closure : Closure).upvalues[Instruction.argumentB(instruction)]);
-					} else
-						@:nullSafety(Off) {
-						this.error('this.currentClosure is null');
-					}
+					} else this.error('this.currentClosure is null');
 				case SET_UPVALUE: 
 					syncPc(); 
 					final closure = this.currentClosure;
 					if (closure != null) {
 						writeUpvalue(closure.upvalues[Instruction.argumentB(instruction)], slotA);
-					} else @:nullSafety(Off){
-						this.error('currentClosure is null');
-					}
+					} else this.error('currentClosure is null');
 				case CLOSE_UPVALUES: closeUpvalues(slotA);
 
 				// global stuff
@@ -647,7 +643,7 @@ class VM {
 						case KIND_FLOAT: setFloat(slotA, -floats[slotB]);
 						case _: 
 							syncPc();
-							@:nullSafety(Off) this.error('Cannot negate ${readSlot(slotB)}');
+							this.error('Cannot negate ${readSlot(slotB)}');
 					}
 				
 				// bitwise ops
@@ -662,7 +658,7 @@ class VM {
 					if (kinds[slotB] == KIND_INT) setInt(slotA, ~ints[slotB]);
 					else {
 						syncPc();
-						@:nullSafety(Off) this.error('Cannot bitwise not ${readSlot(slotB)}');
+						this.error('Cannot bitwise not ${readSlot(slotB)}');
 					}
 
 				// comparison ops
@@ -709,7 +705,7 @@ class VM {
 						final args:Array<Dynamic> = [for (i in 1...argB + 1) this._toHaxe(this.readSlot(slotA + i))];
 						this.writeSlot(slotA, Reflect.callMethod(null, callee, args));
 					} else {
-						@:nullSafety(Off) this.error('Cannot call ${this.readSlot(slotA)}');
+						this.error('Cannot call ${this.readSlot(slotA)}');
 					}
 				
 				case RETURN:
@@ -722,7 +718,7 @@ class VM {
 
 				case _: 
 					syncPc();
-					@:nullSafety(Off) this.error('unknown opcode ~ $op');
+					this.error('unknown opcode ~ $op');
 			}
 		}
 	}
