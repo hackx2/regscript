@@ -8,7 +8,8 @@ import regscript.types.Instruction;
 
 // based on luas register vm
 
-//@:nullSafety(Strict) todo
+@:nullSafety(Strict)
+@:analyzer(user_var_fusion)
 class VM {
 	// make a cls file for this???
 	// should every instance be able to modify there own versions of these?
@@ -41,8 +42,7 @@ class VM {
 	var nextConstantSlot = 0;
 	var nextGlobalSlot = MAX_CONSTS;
 
-	var currentClosure:Closure;
-
+	var currentClosure:Null<Closure> = null;
 	var openUpvalues:Array<Upvalue> = [];
 
 	var instructions:Vector<Int>;
@@ -52,16 +52,19 @@ class VM {
 
 	var callDepth:Int = 0;
 
-	var savedFirstRegister:Vector<Int>;
-	var savedPc:Vector<Int>;
-	var savedResultSlot:Vector<Int>;
-	var savedClosure:Vector<Closure>;
+	var savedFirstRegister:Vector<Null<Int>>;
+	var savedPc:Vector<Null<Int>>;
+	var savedResultSlot:Vector<Null<Int>>;
+	var savedClosure:Vector<Null<Closure>>;
 
 	public function new(?globals:Map<String, Dynamic>) {
+		this.instructions = new Vector<Int>(0);
 		this.savedFirstRegister = new Vector<Int>(MAX_CALL_DEPTH);
 		this.savedPc = new Vector<Int>(MAX_CALL_DEPTH);
 		this.savedResultSlot = new Vector<Int>(MAX_CALL_DEPTH);
 		this.savedClosure = new Vector<Closure>(MAX_CALL_DEPTH);
+
+		this.globalSlotCache.fill(-1);
 
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
@@ -117,7 +120,7 @@ class VM {
 	@:noCompletion inline function _findFallbackSlot(name:String):Int {
 		var slot = this.globals.get(name);
 		if(slot == null) {
-			if(this.nextGlobalSlot >= REGISTERS_START) this.error("Too many globals");
+			if(this.nextGlobalSlot >= REGISTERS_START) @:nullSafety(Off) this.error("Too many globals");
 			slot = this.nextGlobalSlot++;
 			this.globals.set(name, slot);
 		}
@@ -127,16 +130,16 @@ class VM {
 	/** can't find? throw an error **/
 	@:noCompletion inline function _findSlot(name:String):Int {
 		final slot = this.globals.get(name);
-		if (slot == null) {
-			this.error('Unknown identifier: ${name}');
-		}
-		return slot;
+		return (slot != null) ? slot : {
+			@:nullSafety(Off) this.error('Unknown identifier: ${name}');
+			-1;
+		};
 	}
 
 	var loadedProtos:Array<FunctionProto> = [];
 	function loadConstants(fn:FunctionProto):FunctionProto {
 		if (fn.constantsStart >= 0) return fn;
-		if (this.nextConstantSlot + fn.constants.length > MAX_CONSTS) this.error("Too many constants");
+		if (this.nextConstantSlot + fn.constants.length > MAX_CONSTS) @:nullSafety(Off) this.error("Too many constants");
 
 		fn.constantsStart = this.nextConstantSlot;
 		loadedProtos.push(fn);
@@ -155,7 +158,7 @@ class VM {
 	}
 
 	/** Runtime error :3 **/
-	public function error(msg:String) {
+	public function error(msg:String) @:nullSafety(Off) {
 		if(currentClosure == null) #if hscriptPos
 			throw new Error(msg, "vm", 0,0);
 		#else
@@ -200,12 +203,18 @@ class VM {
 		final frame = --this.callDepth;
 		final slot = this.savedResultSlot[frame];
 
-		if (hasValue) {
-			this.copySlot(slot, registerSlot);
-		} else {
-			this._nullSlot(slot);
+		final closure = this.savedClosure[frame];
+		final firstReg = this.savedFirstRegister[frame];
+		final prevPc = this.savedPc[frame];
+
+		if(slot != null) {
+			if(hasValue) this.copySlot(slot, registerSlot);
+			else this._nullSlot(slot);
 		}
-		this.switchFrame(this.savedClosure[frame], this.savedFirstRegister[frame], this.savedPc[frame]);
+		if(closure != null && firstReg != null && prevPc != null) {
+			this.switchFrame(closure, firstReg, prevPc);
+		}
+
 		this.savedClosure[frame] = null;
 	}
 
@@ -329,7 +338,7 @@ class VM {
 
 	/** for `div` and `mod`. if given arg is 0, throw :3**/
 	inline function nonZero<T>(v:T):T { // generics :D
-		if ((cast v : Float) == 0) this.error("division by zero");
+		if ((cast v : Float) == 0) @:nullSafety(Off) this.error("division by zero");
 		return v;
 	}
 	
@@ -343,13 +352,12 @@ class VM {
 			case _:
 		}
 
-		this.error('Cannot perform arithmetic on $l and $r');
+		@:nullSafety(Off) this.error('Cannot perform arithmetic on $l and $r');
 	}
 
-	function undoCallClosure(depth:Int, first:Int, oldClosure:Closure, oldFirst:Int, oldPc:Int):Void {
+	function undoCallClosure(depth:Int, first:Int, oldClosure:Null<Closure>, oldFirst:Int, oldPc:Int):Void {
 		this.closeUpvalues(first);
-		while (this.callDepth > depth)
-			this.savedClosure[--this.callDepth] = null;
+		while (this.callDepth > depth) this.savedClosure[--this.callDepth] = null;
 
 		if (oldClosure != null) {
 			this.switchFrame(oldClosure, oldFirst, oldPc);
@@ -362,11 +370,11 @@ class VM {
 		// actually enforcing arity when calling a closure
 		// oh wait, we should impl rest. y'know, the (...args) stuffs
 		if (arity != proto.arity) {
-			this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
+			@:nullSafety(Off) this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
 		}
 
 		if (this.callDepth >= MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
-			this.error("stack overflow");
+			@:nullSafety(Off) this.error("stack overflow");
 		}
 	}
 
@@ -414,7 +422,7 @@ class VM {
 		if(fn is FunctionProto) return this.callClosure(new Closure(cast fn, []), args);
 		if(Reflect.isFunction(fn)) return Reflect.callMethod(null, fn, args);
 
-		this.error("cant call "+fn);
+		@:nullSafety(Off) this.error("cant call "+fn);
 
 		return null;
 	}
@@ -485,46 +493,65 @@ class VM {
 	///
 
 	inline function protectRegisters(topAlternative:Int = 0):Void {
-		final reg = this.firstRegister + this.currentClosure.proto.registersNeeded;
+		final proto = this.currentClosure?.proto;
+		final reg = proto != null ? this.firstRegister + proto.registersNeeded : topAlternative;
 		this.nativeTop = reg > topAlternative ? reg : topAlternative;
 	}
 
 	function getField(obj:Dynamic, field:String):Dynamic {
-		if(obj == null) this.error('Invalid access to field $field');
+		if(obj == null) @:nullSafety(Off) this.error('Invalid access to field $field');
 		// :bypassAccessor stuff would go here :3
 		return Reflect.getProperty(obj, field);
 	}
 
 	function setField(obj:Dynamic, field:String, value:Dynamic):Void {
-		if(obj==null) this.error('Invalid access to field $field');
+		if(obj==null) @:nullSafety(Off) this.error('Invalid access to field $field');
 		Reflect.setProperty(obj, field, value);
 	}
 
 	function callField(obj:Dynamic, field:String, args:Array<Dynamic>):Dynamic {
-		if(obj==null) this.error('Invalid access to field $field');
+		if(obj==null) @:nullSafety(Off) this.error('Invalid access to field $field');
 
 		final prop = Reflect.getProperty(obj, field);
 		final func:Dynamic = this._toHaxe(prop);
 
-		if(!Reflect.isFunction(func)) this.error('$field is not a function');
+		if(!Reflect.isFunction(func)) @:nullSafety(Off) this.error('$field is not a function');
 
 		return Reflect.callMethod(obj, func, args);
 	}
 
 	function run(depth:Int):Dynamic {
+		final kinds = this.kinds;
+		final ints = this.ints;
+		final floats = this.floats;
+		final objs = this.objs;
+
+		var pc = this.pc;
+		inline function syncPc():Void this.pc = pc;
+		var instructions = this.instructions;
+		var constantsStart = this.constantsStart;
+		var firstRegister = this.firstRegister;
+
+		inline function refreshFrame():Void {
+			pc = this.pc;
+			instructions = this.instructions;
+			constantsStart = this.constantsStart;
+			firstRegister = this.firstRegister;
+		}
+
 		while (true) {
-			final instruction = this.instructions[pc++];
+			final instruction = instructions[pc++];
 			final op:Op = Instruction.opcodeOf(instruction);
-			final slotA = this.firstRegister + Instruction.argumentA(instruction);
+			final slotA = firstRegister + Instruction.argumentA(instruction);
 
 			switch op {
 				case MOVE: // copy one slot to another
 					final argB = Instruction.argumentB(instruction);
-					this.copySlot(slotA, this.firstRegister + argB);
+					this.copySlot(slotA, firstRegister + argB);
 
 				case LOAD_CONST:
 					final argBig = Instruction.argumentBig(instruction);
-					this.copySlot(slotA, this.constantsStart + argBig);
+					this.copySlot(slotA, constantsStart + argBig);
 
 				case LOAD_BOOL: setBool(slotA, Instruction.argumentB(instruction) != 0);
 				case LOAD_NULL: _nullSlot(slotA);
@@ -534,30 +561,47 @@ class VM {
 					final argBig = Instruction.argumentBig(instruction);
 					final proto:FunctionProto = objs[constantsStart+argBig];
 					final upvals:Array<Upvalue> = [];
+					final closure = this.currentClosure;
 
 					for(desc in proto.upvalueDecs) {
 						final slot = firstRegister+desc.parentSlot;
-						upvals.push(desc.fromParent ? captureUpvalue(slot) : currentClosure.upvalues[desc.parentSlot]);
+						if(desc.fromParent) {
+							upvals.push(captureUpvalue(slot));
+						} else {
+							if(closure == null) {
+								syncPc();
+								@:nullSafety(Off) this.error("parent closure needed for NEW_CLOSURE");
+							} else {
+								final parent:Closure = closure;
+								upvals.push(parent.upvalues[desc.parentSlot]);
+							}
+						}
 					}
 					this.writeSlot(slotA, new Closure(proto, upvals));
 					
-				case JUMP: this.pc += Instruction.argumentJump(instruction);
-				case JUMP_IF_FALSE: if (!isTruthy(slotA)) this.pc += Instruction.argumentJump(instruction);
-				case JUMP_IF_TRUE: if(isTruthy(slotA)) this.pc += Instruction.argumentJump(instruction);
+				case JUMP: pc += Instruction.argumentJump(instruction);
+				case JUMP_IF_FALSE: if (!isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
+				case JUMP_IF_TRUE: if(isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
 
 				case GET_FIELD:
+					syncPc();
+
 					final slotB = slotOfB(instruction);
 					final fieldName = objs[slotOfC(instruction)];
 
 					this.protectRegisters();
 					this.writeSlot(slotA, this.getField(this.readSlot(slotB), fieldName));
 				case SET_FIELD:
+					syncPc();
+
 					final fieldName = objs[slotOfB(instruction)];
 					final slotC = slotOfC(instruction);
 					
 					this.protectRegisters();
 					this.setField(this.readSlot(slotA), fieldName, this._toHaxe(this.readSlot(slotC)));
 				case CALL_FIELD:
+					syncPc();
+
 					final fieldName = objs[slotOfB(instruction)];
 					final argC = Instruction.argumentC(instruction);
 
@@ -567,8 +611,23 @@ class VM {
 					final args:Array<Dynamic> = [for(i in 1...argC+1) this._toHaxe(this.readSlot(slotA + i))];
 					this.writeSlot(slotA, this.callField(obj, fieldName, args));
 
-				case GET_UPVALUE: readUpvalue(slotA, currentClosure.upvalues[Instruction.argumentB(instruction)]);
-				case SET_UPVALUE: writeUpvalue(currentClosure.upvalues[Instruction.argumentB(instruction)], slotA);
+				case GET_UPVALUE:
+					syncPc();
+					final closure = this.currentClosure;
+					if (closure != null) {
+						readUpvalue(slotA, (closure : Closure).upvalues[Instruction.argumentB(instruction)]);
+					} else
+						@:nullSafety(Off) {
+						this.error('this.currentClosure is null');
+					}
+				case SET_UPVALUE: 
+					syncPc(); 
+					final closure = this.currentClosure;
+					if (closure != null) {
+						writeUpvalue(closure.upvalues[Instruction.argumentB(instruction)], slotA);
+					} else @:nullSafety(Off){
+						this.error('currentClosure is null');
+					}
 				case CLOSE_UPVALUES: closeUpvalues(slotA);
 
 				// global stuff
@@ -576,45 +635,51 @@ class VM {
 				case SET_GLOBAL: copySlot(globalSlotFor(constantsStart + Instruction.argumentBig(instruction), true), slotA);
 
 				// arithmetic operations (USING MACROS :DDDDDDD)
-				case ADD: arith(l + r);
-				case SUB: arith(l - r);
-				case MUL: arith(l * r);
-				case MOD: arith(l % nonZero(r));
-				case DIV: floatArith(l / nonZero(r));
+				case ADD: syncPc();arith(l + r);
+				case SUB: syncPc();arith(l - r);
+				case MUL: syncPc();arith(l * r);
+				case MOD: syncPc();arith(l % nonZero(r));
+				case DIV: syncPc();floatArith(l / nonZero(r));
 				case NEG: // -val
 					final slotB = slotOfB(instruction);
 					switch kinds[slotB] {
 						case KIND_INT: setInt(slotA, -ints[slotB]);
 						case KIND_FLOAT: setFloat(slotA, -floats[slotB]);
-						case _: this.error('Cannot negate ${readSlot(slotB)}');
+						case _: 
+							syncPc();
+							@:nullSafety(Off) this.error('Cannot negate ${readSlot(slotB)}');
 					}
 				
 				// bitwise ops
-				case BAND: intArith(l & r);
-				case BOR: intArith(l | r);
-				case BXOR: intArith(l ^ r);
-				case SHL: intArith(l << r);
-				case SHR: intArith(l >> r);
-				case USHR: intArith(l >>> r);
+				case BAND: syncPc();intArith(l & r);
+				case BOR: syncPc();intArith(l | r);
+				case BXOR: syncPc();intArith(l ^ r);
+				case SHL: syncPc();intArith(l << r);
+				case SHR: syncPc();intArith(l >> r);
+				case USHR: syncPc();intArith(l >>> r);
 				case BNOT:
 					final slotB = slotOfB(instruction);
 					if (kinds[slotB] == KIND_INT) setInt(slotA, ~ints[slotB]);
-					else this.error('Cannot bitwise not ${readSlot(slotB)}');
+					else {
+						syncPc();
+						@:nullSafety(Off) this.error('Cannot bitwise not ${readSlot(slotB)}');
+					}
 
 				// comparison ops
 				case EQ:  setBool(slotA, isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NEQ: setBool(slotA, !isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NOT: setBool(slotA, !isTruthy(slotOfB(instruction)));
-				case LT:  relationalOp(l < r);
-				case LTE: relationalOp(l <= r);
-				case GT:  relationalOp(l > r);
-				case GTE: relationalOp(l >= r);
+				case LT:  syncPc();relationalOp(l < r);
+				case LTE: syncPc();relationalOp(l <= r);
+				case GT:  syncPc();relationalOp(l > r);
+				case GTE: syncPc();relationalOp(l >= r);
 
 				case CALL:
+					syncPc();
 					final argB = Instruction.argumentB(instruction);
-					final callee:Dynamic = (this.kinds[slotA] == KIND_OBJ) ? this.objs[slotA] : null;
+					final callee:Dynamic = (kinds[slotA] == KIND_OBJ) ? objs[slotA] : null;
 
-					var closure:Closure = null;
+					var closure:Null<Closure> = null;
 					if(callee is Closure) {
 						closure = cast callee;
 					} else if(callee is FunctionProto) {
@@ -628,24 +693,36 @@ class VM {
 						this.checkClosureCall(proto, argB, firstArgPos);
 						this.pushFrame(slotA);
 						this.switchFrame(closure, firstArgPos, 0);
+					
+						refreshFrame();
 					} else if (Reflect.isFunction(callee)) {
-						final regTop = this.firstRegister + this.currentClosure?.proto.registersNeeded;
+						final registersNeeded = currentClosure?.proto.registersNeeded;
 						final argTop = slotA + argB + 1;
-						this.nativeTop = regTop > argTop ? regTop : argTop;
+
+						if(registersNeeded != null) {
+							final regTop = firstRegister + registersNeeded;
+							nativeTop = regTop > argTop ? regTop : argTop;
+						} else {
+							nativeTop = argTop;
+						}
 
 						final args:Array<Dynamic> = [for (i in 1...argB + 1) this._toHaxe(this.readSlot(slotA + i))];
 						this.writeSlot(slotA, Reflect.callMethod(null, callee, args));
 					} else {
-						this.error('Cannot call ${this.readSlot(slotA)}');
+						@:nullSafety(Off) this.error('Cannot call ${this.readSlot(slotA)}');
 					}
 				
 				case RETURN:
+					syncPc();
 					final hasVal = Instruction.argumentB(instruction) != 0;
-					this.closeUpvalues(this.firstRegister);
-					if(this.callDepth == depth) return hasVal ? this.readSlot(slotA) : null;
+					this.closeUpvalues(firstRegister);
+					if(callDepth == depth) return hasVal ? this.readSlot(slotA) : null;
 					this.popFrame(hasVal, slotA);
+					refreshFrame();
 
-				case _: this.error('unknown opcode ~ $op');
+				case _: 
+					syncPc();
+					@:nullSafety(Off) this.error('unknown opcode ~ $op');
 			}
 		}
 	}
@@ -701,7 +778,11 @@ class VM {
 
 	/** Reset the vm (duh) **/
 	public function reset() { // todo: test me
-		for (i in 0...nextConstantSlot) _nullSlot(i);
+		for (i in 0...nextConstantSlot) {
+			_nullSlot(i);
+			// only reset used global slots
+			globalSlotCache[i] = -1;
+		}
 		nextConstantSlot = 0;
 		
 		for (i in MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
