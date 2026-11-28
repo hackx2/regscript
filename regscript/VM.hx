@@ -11,8 +11,8 @@ import regscript.types.Instruction;
 //@:nullSafety(Strict) todo
 class VM {
 	// make a cls file for this???
-    // should every instance be able to modify there own versions of these?
-    
+	// should every instance be able to modify there own versions of these?
+	
 	inline static final MAX_CONSTS = 1 << 15;
 	inline static final MAX_GLOBALS = 1 << 11;
 	inline static final NUM_REGISTERS = 1 << 16;
@@ -152,14 +152,6 @@ class VM {
 		}
 
 		return fn;
-	}
-
-	inline function slotOf(operand:Int):Int {
-		final fco = Instruction.FIRST_CONST_OPERAND;
-
-		return operand >= fco
-			? this.constantsStart + operand - fco
-			: this.firstRegister + operand;
 	}
 
 	/** Runtime error :3 **/
@@ -309,10 +301,31 @@ class VM {
 		this.ints[slot] = v ? 1 : 0;
 	}
 
+	inline function slotOf(operand:Int):Int {
+		final fco = Instruction.FIRST_CONST_OPERAND;
+		return operand >= fco
+			? this.constantsStart + operand - fco
+			: this.firstRegister + operand;
+	}
 	/** Resolves slot of arg b**/
 	inline function slotOfB(instruction:Int):Int return slotOf(Instruction.argumentB(instruction));
 	/** Resolves slot of arg c **/
 	inline function slotOfC(instruction:Int):Int return slotOf(Instruction.argumentC(instruction));
+
+	// todo: cache more stuff
+
+	var globalSlotCache = new Vector<Int>(MAX_CONSTS);
+	/** @param create - whether a slot should be made if not found **/
+	inline function globalSlotFor(constSlot:Int, create:Bool) {
+		var _slot = globalSlotCache[constSlot];
+		if(_slot < 0) {
+			final name:String = this.objs[constSlot];
+			_slot = create ? _findFallbackSlot(name) : _findSlot(name);
+			globalSlotCache[constSlot] = _slot; 
+		}
+		return _slot;
+	}
+
 
 	/** for `div` and `mod`. if given arg is 0, throw :3**/
 	inline function nonZero<T>(v:T):T { // generics :D
@@ -345,9 +358,9 @@ class VM {
 		}
 	}
 
-    inline function checkClosureCall(proto:FunctionProto, arity:Int, firstReg:Int):Void {
-        // actually enforcing arity when calling a closure
-        // oh wait, we should impl rest. y'know, the (...args) stuffs
+	inline function checkClosureCall(proto:FunctionProto, arity:Int, firstReg:Int):Void {
+		// actually enforcing arity when calling a closure
+		// oh wait, we should impl rest. y'know, the (...args) stuffs
 		if (arity != proto.arity) {
 			this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
 		}
@@ -355,7 +368,7 @@ class VM {
 		if (this.callDepth >= MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
 			this.error("stack overflow");
 		}
-    }
+	}
 
 	var nativeTop = 0;
 	function callClosure(closure:Closure, args:Array<Dynamic>):Dynamic {
@@ -365,11 +378,11 @@ class VM {
 		final base = this.currentClosure?.proto != null ? this.nativeTop : REGISTERS_START;
 		final first = base + 1;
 
-        this.checkClosureCall(proto, args.length, first);
+		this.checkClosureCall(proto, args.length, first);
 
-        // func = reg x
-        // reg x (x + 1 ... x+b)
-        // b is basically the max argument thing
+		// func = reg x
+		// reg x (x + 1 ... x+b)
+		// b is basically the max argument thing
 		for (i in 0...args.length) this.writeSlot(first + i, args[i]);
 
 		final depth = this.callDepth;
@@ -381,7 +394,7 @@ class VM {
 
 		var res:Dynamic = null;
 
-        try {
+		try {
 			this.switchFrame(closure, first, 0);
 			res = this.run(depth);
 		} catch (e:Dynamic) {
@@ -390,7 +403,7 @@ class VM {
 			Error.rethrow(e);
 		}
 		
-        this.nativeTop = oldTop;
+		this.nativeTop = oldTop;
 		this.undoCallClosure(depth, first, oldClosure, oldFirst, oldPc);
 
 		return res;
@@ -559,8 +572,8 @@ class VM {
 				case CLOSE_UPVALUES: closeUpvalues(slotA);
 
 				// global stuff
-				case GET_GLOBAL: this.copySlot(slotA, this._findSlot(objs[constantsStart+Instruction.argumentBig(instruction)]));
-				case SET_GLOBAL: this.copySlot(this._findFallbackSlot(objs[constantsStart+Instruction.argumentBig(instruction)]), slotA);
+				case GET_GLOBAL: copySlot(slotA, globalSlotFor(constantsStart + Instruction.argumentBig(instruction), false));
+				case SET_GLOBAL: copySlot(globalSlotFor(constantsStart + Instruction.argumentBig(instruction), true), slotA);
 
 				// arithmetic operations (USING MACROS :DDDDDDD)
 				case ADD: arith(l + r);
@@ -611,8 +624,8 @@ class VM {
 					if (closure != null) {
 						final proto:FunctionProto = closure.proto;
 						this.loadConstants(proto);
-                        final firstArgPos = slotA+1;
-                        this.checkClosureCall(proto, argB, firstArgPos);
+						final firstArgPos = slotA+1;
+						this.checkClosureCall(proto, argB, firstArgPos);
 						this.pushFrame(slotA);
 						this.switchFrame(closure, firstArgPos, 0);
 					} else if (Reflect.isFunction(callee)) {
