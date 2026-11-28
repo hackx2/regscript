@@ -1,3 +1,0 @@
-<error msg>
-    at <func name> (script.hx:621)
-    at <func name> (script.hx:821)

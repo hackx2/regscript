@@ -28,7 +28,7 @@
     - [x] vm.get
     - [ ] compiled cls access (base cls e.g. Math, Std, StringTools)
     - [x] wrap haxe funcs in Reflect.makeVarArgs
-  - [ ] error callstack (have a look at [concept](./todo%20error.txt))
+  - [x] error stacktrace (e.g. [concept](https://github.com/hackx2/regscript/blob/5b13dea705841c0b98dd70a63f1cd9849b2c2a54/todo%20error.txt))
   - [x] Field access
     - [x] Anon Structs
   - [ ] Imports

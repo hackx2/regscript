@@ -2,6 +2,7 @@ package regscript;
 
 import haxe.ds.Vector;
 import haxe.ds.StringMap;
+import haxe.extern.EitherType;
 
 import regscript.utils.Error;
 import regscript.types.Instruction;
@@ -13,7 +14,7 @@ import regscript.types.Instruction;
 class VM {
 	// make a cls file for this???
 	// should every instance be able to modify there own versions of these?
-	
+
 	inline static final MAX_CONSTS = 1 << 15;
 	inline static final MAX_GLOBALS = 1 << 11;
 	inline static final NUM_REGISTERS = 1 << 16;
@@ -57,7 +58,11 @@ class VM {
 	var savedResultSlot:Vector<Null<Int>>;
 	var savedClosure:Vector<Null<Closure>>;
 
-	public function new(?globals:Map<String, Dynamic>) {
+	public var fileName:String;
+
+	public function new(fileName:String = "regscript.hx", ?globals:Map<String, Dynamic>) {
+		this.fileName = fileName;
+
 		this.instructions = new Vector<Int>(0);
 		this.savedFirstRegister = new Vector<Int>(MAX_CALL_DEPTH);
 		this.savedPc = new Vector<Int>(MAX_CALL_DEPTH);
@@ -157,28 +162,45 @@ class VM {
 		return fn;
 	}
 
-	/** Runtime error :3 **/
-	public function error(msg:String) @:nullSafety(Off) {
-		if(currentClosure == null) #if hscriptPos
-			throw new Error(msg, "vm", 0,0);
-		#else
-			throw new Error(msg, "vm");
-		#end
+	static inline function makeFrame(closure:Closure, pc:Int, file:String):StackFrame {
+		final proto = closure.proto;
+		final name = (proto.name != null && proto.name.length > 0) ? proto.name : 'anon';
 
-		final fileName = this.currentClosure?.proto.name; // current proto name
-		// should we make a filename variable instead?
-		
 		#if hscriptPos
-		// the instruction index
-		final index = this.pc - 1;
+		final pc = pc-1;
 
-		final line = (index >= 0 && index < this.currentClosure?.proto.lines.length) ? this.currentClosure?.proto.lines[index] : 0;
-		final col = (index >= 0 && index < this.currentClosure?.proto.cols.length) ? this.currentClosure?.proto.cols[index] : 0;
+		final line = (pc >= 0 && pc < proto.lines.length) ? proto.lines[pc] : 0;
+		final col = (pc >= 0 && pc < proto.cols.length) ? proto.cols[pc] : 0;
 
-		throw new Error(msg, fileName, line, col);
+		return { name: name, file: file, line: line, col: col };
 		#else
-		throw new Error(msg, fileName);
+		return { name: name, file: file };
 		#end
+	}
+
+	function captureFrames():Array<StackFrame> {
+		final frames:Array<StackFrame> = [];
+
+		for (i in 0...callDepth) {
+			final closure:Null<Closure> = savedClosure[i];
+			final pc:Null<Int> = savedPc[i];
+			if (closure != null && pc != null) {
+				frames.push(makeFrame(closure, pc, fileName));
+			}
+		}
+
+		// current frame
+		if (currentClosure != null) {
+			frames.push(makeFrame(currentClosure, pc, fileName));
+		}
+
+		return frames;
+	}
+
+	/** Runtime error :3 **/
+	public function error(msg:EitherType<ErrorDef, String>) @:nullSafety(Off) {
+		final frames = this.captureFrames();
+		throw new Error(msg, fileName, #if hscriptPos 0,0, #end frames, true);
 		return null; // stops null safety from complaining
 	}
 
@@ -331,7 +353,7 @@ class VM {
 		if(_slot < 0) {
 			final name:String = this.objs[constSlot];
 			_slot = create ? _findFallbackSlot(name) : _findSlot(name);
-			globalSlotCache[constSlot] = _slot; 
+			globalSlotCache[constSlot] = _slot;
 		}
 		return _slot;
 	}
@@ -342,7 +364,7 @@ class VM {
 		if ((cast v : Float) == 0) this.error("division by zero");
 		return v;
 	}
-	
+
 	function binaryFallback(op:Op, slotA:Int, slotL:Int, slotR:Int):Void {
 		final l = this.readSlot(slotL), r = this.readSlot(slotR);
 
@@ -411,7 +433,7 @@ class VM {
 			this.undoCallClosure(depth, first, oldClosure, oldFirst, oldPc);
 			Error.rethrow(e);
 		}
-		
+
 		this.nativeTop = oldTop;
 		this.undoCallClosure(depth, first, oldClosure, oldFirst, oldPc);
 
@@ -429,7 +451,7 @@ class VM {
 	}
 
 	// scary macro funcs below :3
-	// not 100% on how macro functions work, but i think we can still use this class inside of a macro... 
+	// not 100% on how macro functions work, but i think we can still use this class inside of a macro...
 	// not too sure on why you'd even want to do such a thing... lol
 
 	// 25.11.2026 - okay what if i combine all these arith macro funcs
@@ -500,23 +522,23 @@ class VM {
 	}
 
 	function getField(obj:Dynamic, field:String):Dynamic {
-		if(obj == null) this.error('Invalid access to field $field');
+		if(obj == null) this.error(EInvalidAccess(field));
 		// :bypassAccessor stuff would go here :3
 		return Reflect.getProperty(obj, field);
 	}
 
 	function setField(obj:Dynamic, field:String, value:Dynamic):Void {
-		if(obj==null) this.error('Invalid access to field $field');
+		if(obj==null) this.error(EInvalidAccess(field));
 		Reflect.setProperty(obj, field, value);
 	}
 
 	function callField(obj:Dynamic, field:String, args:Array<Dynamic>):Dynamic {
-		if(obj==null) this.error('Invalid access to field $field');
+		if(obj==null) this.error(EInvalidAccess(field));
 
 		final prop = Reflect.getProperty(obj, field);
 		final func:Dynamic = this._toHaxe(prop);
 
-		if(!Reflect.isFunction(func)) this.error('$field is not a function');
+		if(!Reflect.isFunction(func)) this.error(ENotAFunction(field));
 
 		return Reflect.callMethod(obj, func, args);
 	}
@@ -579,7 +601,7 @@ class VM {
 						}
 					}
 					this.writeSlot(slotA, new Closure(proto, upvals));
-					
+
 				case JUMP: pc += Instruction.argumentJump(instruction);
 				case JUMP_IF_FALSE: if (!isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
 				case JUMP_IF_TRUE: if(isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
@@ -597,7 +619,7 @@ class VM {
 
 					final fieldName = objs[slotOfB(instruction)];
 					final slotC = slotOfC(instruction);
-					
+
 					this.protectRegisters();
 					this.setField(this.readSlot(slotA), fieldName, this._toHaxe(this.readSlot(slotC)));
 				case CALL_FIELD:
@@ -618,8 +640,8 @@ class VM {
 					if (closure != null) {
 						readUpvalue(slotA, (closure : Closure).upvalues[Instruction.argumentB(instruction)]);
 					} else this.error('this.currentClosure is null');
-				case SET_UPVALUE: 
-					syncPc(); 
+				case SET_UPVALUE:
+					syncPc();
 					final closure = this.currentClosure;
 					if (closure != null) {
 						writeUpvalue(closure.upvalues[Instruction.argumentB(instruction)], slotA);
@@ -641,11 +663,11 @@ class VM {
 					switch kinds[slotB] {
 						case KIND_INT: setInt(slotA, -ints[slotB]);
 						case KIND_FLOAT: setFloat(slotA, -floats[slotB]);
-						case _: 
+						case _:
 							syncPc();
 							this.error('Cannot negate ${readSlot(slotB)}');
 					}
-				
+
 				// bitwise ops
 				case BAND: syncPc();intArith(l & r);
 				case BOR: syncPc();intArith(l | r);
@@ -689,7 +711,7 @@ class VM {
 						this.checkClosureCall(proto, argB, firstArgPos);
 						this.pushFrame(slotA);
 						this.switchFrame(closure, firstArgPos, 0);
-					
+
 						refreshFrame();
 					} else if (Reflect.isFunction(callee)) {
 						final registersNeeded = currentClosure?.proto.registersNeeded;
@@ -707,7 +729,7 @@ class VM {
 					} else {
 						this.error('Cannot call ${this.readSlot(slotA)}');
 					}
-				
+
 				case RETURN:
 					syncPc();
 					final hasVal = Instruction.argumentB(instruction) != 0;
@@ -716,7 +738,7 @@ class VM {
 					this.popFrame(hasVal, slotA);
 					refreshFrame();
 
-				case _: 
+				case _:
 					syncPc();
 					this.error('unknown opcode ~ $op');
 			}
@@ -780,7 +802,7 @@ class VM {
 			globalSlotCache[i] = -1;
 		}
 		nextConstantSlot = 0;
-		
+
 		for (i in MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
 		globals.clear();
 		nextGlobalSlot = MAX_CONSTS;

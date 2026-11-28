@@ -206,7 +206,7 @@ class Lexer {
 	}
 
 	public inline function error(msg) {
-		return new Error(msg, fileName, #if hscriptPos line, col #end);
+		return new Error(msg, fileName, #if hscriptPos line, col, #end [], false);
 	}
 
 	// a single multi use token
