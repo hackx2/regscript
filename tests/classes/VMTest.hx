@@ -11,10 +11,10 @@ import regscript.VM;
 enum abstract ThrowAssertType(String) to String from String {
 	var DivideZero = "division by zero";
 }
-// check the todo 
+// check the todo
 final class VMTest extends Test {
 	@:ignore function proto(
-		instructions:Array<Op>, constants:Array<Dynamic>, 
+		instructions:Array<Op>, constants:Array<Dynamic>,
 		arity:Int, regs:Int, name:String, ?upvals:Array<UpvalueDesc>
 	) {
 		return new FunctionProto(Vector.fromArrayCopy(instructions), constants, arity, regs, name, [], [], upvals);
@@ -28,7 +28,7 @@ final class VMTest extends Test {
 
 	/**
 	 * By default, this function will return register `0`, so,
-	 * make sure whatever result you want to compare is on register `0`. 
+	 * make sure whatever result you want to compare is on register `0`.
 	 */
 	@:ignore function assertInstructions(expected:Dynamic, instructions:Array<Op>, ?constants:Array<Dynamic>, ?globals:StringMap<Dynamic>, ?pos:PosInfos):Void {
 		final result:Dynamic = runInstructions(instructions, constants, globals);
@@ -175,37 +175,37 @@ final class VMTest extends Test {
 		// and
 		assertInstructions(0xA & 0xB, [
 			Instruction.makeInstruction(BAND, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// or
 		assertInstructions(0xA | 0xB, [
 			Instruction.makeInstruction(BOR, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// xor
 		assertInstructions(0xA ^ 0xB, [
 			Instruction.makeInstruction(BXOR, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// shift left
 		assertInstructions(0xA << 0xB, [
 			Instruction.makeInstruction(SHL, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// shift right
 		assertInstructions(0xA >> 0xB, [
 			Instruction.makeInstruction(SHR, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// unsigned shift right
 		assertInstructions(0xA >>> 0xB, [
 			Instruction.makeInstruction(USHR, 0, Instruction.constant(0), Instruction.constant(1))
-		], [0xA, 0xB]);	
+		], [0xA, 0xB]);
 
 		// not
 		assertInstructions(~0xA, [
 			Instruction.makeInstruction(BNOT, 0, Instruction.constant(0))
-		], [0xA]);	
+		], [0xA]);
 	}
 
 	function testComparison() {
@@ -468,15 +468,15 @@ final class VMTest extends Test {
 			Instruction.makeInstruction(MOVE, 0, 3)
 		], [increment, get, 0]);
 	}
-	
+
 	function testNestedUpvalue() {
 		/**
 		function main() {
 			var i = 5;
-			
+
 			function func1(){
 				function func2(){
-					return i;	
+					return i;
 				}
 				return func2();
 			}
@@ -567,7 +567,7 @@ final class VMTest extends Test {
 		function _sum(n:Int):Int {
 			return n == 0 ? 0 : n + _sum(n-1);
 		}
-	
+
 		assertInstructions(_sum(621), [
 			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
 			Instruction.makeInstructionBig(SET_GLOBAL, 0, 1),
@@ -802,7 +802,7 @@ final class VMTest extends Test {
 			Instruction.makeInstruction(MOVE, 0, 1)
 		], [cls, "add", 2, 3]);
 
-		// call a vm func from a host func 
+		// call a vm func from a host func
 		final double = proto([
 			Instruction.makeInstruction(MUL, 0, 0, Instruction.constant(0)),
 			Instruction.makeInstruction(RETURN, 0, 1)
@@ -849,6 +849,55 @@ final class VMTest extends Test {
 			Instruction.makeInstructionBig(LOAD_CONST, 1, 0),
 			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(1), 0)
 		], [cls, "str"]);
+	}
+
+	function testStdAccess() {
+		// get field
+		final vm = new VM('test_stdAccess.hx', ["Math" => Math]);
+		vm.set('Std', Std);
+
+		final pi = proto([ // testin' smth
+			Instruction.makeInstructionBig(GET_GLOBAL, 1, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 1),
+			Instruction.makeInstruction(GET_FIELD, 0,1, 2),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		], ["Math", "PI"], 0, 2, "pi");
+		Assert.floatEquals(Math.PI, vm.execute(pi));
+
+		// call field
+		assertInstructions("meow", [
+			Instruction.makeInstructionBig(GET_GLOBAL, 1,0),
+			Instruction.makeInstructionBig(LOAD_CONST, 2,1),
+			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(2), 1),
+			Instruction.makeInstruction(MOVE, 0,1)
+		], ["StringTools", "	meow	", "trim"], [
+			"StringTools" => StringTools
+		]);
+
+		// multi args
+		final max = proto([ // testin' smth
+			Instruction.makeInstructionBig(GET_GLOBAL, 1,0),
+			Instruction.makeInstructionBig(LOAD_CONST, 2,1),
+			Instruction.makeInstructionBig(LOAD_CONST, 3, 2),
+			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(3), 2),
+			Instruction.makeInstruction(MOVE,0,1),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		], ["Math", 10, 621, "max"], 0, 3, "max");
+		Assert.equals(621, vm.execute(max));
+
+		// scientists reveal the: hi
+		final ops:Array<Op> = [
+			Instruction.makeInstructionBig(GET_GLOBAL, 1, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 1),
+			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(2), 1),
+			Instruction.makeInstruction(MOVE, 0, 1),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		];
+
+		final parseInt = proto(ops, ["Std", "621", "parseInt"], 0, 2, "parseInt");
+		Assert.equals(621, vm.execute(parseInt));
+		final parseIntNull = proto(ops, ["Std", "hi", "parseInt"], 0, 2, "parseInt null");
+		Assert.equals(null, vm.execute(parseIntNull));
 	}
 }
 
