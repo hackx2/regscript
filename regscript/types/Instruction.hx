@@ -13,11 +13,11 @@ enum abstract Op(Int) from Int to Int {
 	var LOAD_CONST;     // Reg(A) = Const(Big)
 	var LOAD_BOOL;		// Reg(A) = 1 (true) or 0 (false)
 	var LOAD_NULL;		// Reg(A) = null
-	
+
 	var NEW_OBJECT;		// Reg(A) = {}
 
 	var NEW_CLOSURE; 	// Reg(A) = new Closure(Const(Big) as FunctionProto)
-	var CLOSE_UPVALUES;	// close ever upvalue on Reg(A) or above 
+	var CLOSE_UPVALUES;	// close ever upvalue on Reg(A) or above
 
 	var GET_UPVALUE;	// Reg(A) = Upvalue(B)
 	var SET_UPVALUE;	// Upvalue(B) = Reg(A)
@@ -33,7 +33,7 @@ enum abstract Op(Int) from Int to Int {
 	var JUMP_IF_TRUE;	// if(Reg(A)) pc += (Reg(B) + Jump Offset)
 
 	var ADD;        	// Reg(A) = RC(B) + RC(C)
-	var SUB;			// Reg(A) = RC(B) - RC(C) 
+	var SUB;			// Reg(A) = RC(B) - RC(C)
 	var MUL;			// Reg(A) = RC(B) * RC(C)
 	var MOD;			// Reg(A) = RC(B) % RC(C)
 	var DIV;			// Reg(A) = RC(B) / RC(C)
@@ -62,8 +62,8 @@ abstract UpvalueDesc(Int) {
 		this = (parentSlot <<1) | (fromParent ? 1 : 0);
 	}
 
-	/** 
-	 * if true, capture a local register 
+	/**
+	 * if true, capture a local register
 	 * if false, reuse an enclosing funcs upvals
 	 */
 	public var fromParent(get,never):Bool;
@@ -110,11 +110,11 @@ final class Upvalue {
 @:publicFields
 final class Closure {
 	var proto:FunctionProto;
-	var upvalues:Array<Upvalue>; // turn into a vector?
-	
+	var upvalues:Vector<Upvalue>; // turn into a vector?
+
 	var __cacheHostFunc:Dynamic = null;
 
-	function new(proto:FunctionProto, upvalues:Array<Upvalue>) {
+	function new(proto:FunctionProto, upvalues:Vector<Upvalue>) {
 		this.proto = proto;
 		this.upvalues = upvalues;
 	}
@@ -128,7 +128,7 @@ enum abstract ConditionalJumpOp(Int) to Op to Int { // i like strictly typing th
 @:publicFields
 final class Instruction {
 	// -- encoding :3
-	
+
 	// let's us support both positive and negative numbers (when jumping)
 	// JUMP_OFFSET is the new 0 (automatically deducted by the VM at runtime).
 	// compiler is gonna basically auto add the offset; for example,
@@ -138,7 +138,7 @@ final class Instruction {
 
 	/**
 	 * both `b` and `c` are unsigned 9-bit values (0...511)
-	 * 
+	 *
 	 * @param op    Op code (6 bits; 0..63)
 	 * @param a     usually a register index (8 bits; 0..255)
 	 * @param b     0..255 = register slot | 256..511 = constant
@@ -152,15 +152,15 @@ final class Instruction {
 			| ((c & 0x1FF /* 511 */) << 23)
 		) | 0);
 	}
-	
+
 
 	/**
 	 * used for anything that needs to exceed `makeInstruction`'s 256 cap
-	 * 
+	 *
 	 * @param op    Op code (6 bits; 0..63)
 	 * @param a     usually a register index (8 bits; 0..255)
 	 * @param big   unsigned int (18 bits; 0..262143)
-	 * 
+	 *
 	 * @return 32-bit instruction int [straight faced emoji] lol
 	 */
 	@:pure inline static function makeInstructionBig(op:Op, a:Int, big:Int):Int {
@@ -173,7 +173,7 @@ final class Instruction {
 
 	/**
 	 * uh jumping an instruction..? (im so buns at explaining, sorry)
-	 * 
+	 *
 	 * @param distance  jump distance
 	 * @return          32-bit instruction int [straight faced emoji] lol
 	 */
@@ -186,7 +186,7 @@ final class Instruction {
 
 	/**
 	 * uh jumping an instruction based on whether the conditional has been met or not..? (im so buns at explaining, sorry)
-	 * 
+	 *
 	 * @param op        the conditional jump operation (jump if false / true)
 	 * @param register  the register that contains the condition value
 	 * @param distance  jump distance
@@ -195,7 +195,7 @@ final class Instruction {
 	inline static function makeConditionalJump(op:ConditionalJumpOp, register:Int, distance:Int):Int {
 		return makeInstructionBig(op, register, distance + JUMP_OFFSET);
 	}
-	
+
 	// for constant or register operations (e.g. ADD)
 	// 0..255 is a register slot
 	// 256..511(largest num that can fit within 9 bits)
@@ -203,7 +203,7 @@ final class Instruction {
 
 	/**
 	 * Get a constant from constants array (duh)
-	 * 
+	 *
 	 * @param index right
 	 */
 	@:pure inline static function constant(index:Int):Int {

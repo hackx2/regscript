@@ -4,6 +4,7 @@ import haxe.ds.Vector;
 import haxe.ds.StringMap;
 import haxe.extern.EitherType;
 
+import regscript.utils.Tools;
 import regscript.utils.Error;
 import regscript.types.Instruction;
 
@@ -442,7 +443,7 @@ class VM {
 
 	function callValue(fn:Dynamic, args:Array<Dynamic>):Dynamic { // allow rest args?
 		if(fn is Closure) return this.callClosure(cast fn, args);
-		if(fn is FunctionProto) return this.callClosure(new Closure(cast fn, []), args);
+		if(fn is FunctionProto) return this.callClosure(new Closure(cast fn, Tools.EMPTY_VEC()), args);
 		if(Reflect.isFunction(fn)) return Reflect.callMethod(null, fn, args);
 
 		this.error("cant call "+fn);
@@ -587,23 +588,31 @@ class VM {
 				case NEW_CLOSURE:
 					final argBig = Instruction.argumentBig(instruction);
 					final proto:FunctionProto = objs[constantsStart+argBig];
-					final upvals:Array<Upvalue> = [];
+
+					final upvalDescs = proto.upvalueDecs;
+					final protoLength = upvalDescs.length;
+
+					final upvals = new Vector<Upvalue>(protoLength);
 					final closure = this.currentClosure;
 
-					for(desc in proto.upvalueDecs) {
-						final slot = firstRegister+desc.parentSlot;
+					for(i in 0...protoLength) {
+						final desc = upvalDescs[i];
+						final parentSlot = desc.parentSlot;
+						final slot = firstRegister+parentSlot;
+
 						if(desc.fromParent) {
-							upvals.push(captureUpvalue(slot));
+							upvals[i] = captureUpvalue(slot);
 						} else {
 							if(closure == null) {
 								syncPc();
-								this.error("parent closure needed for NEW_CLOSURE");
+								this.error('parent closure needed for NEW_CLOSURE');
 							} else {
-								final parent:Closure = closure;
-								upvals.push(parent.upvalues[desc.parentSlot]);
+								final parent = closure;
+								upvals[i] = parent.upvalues[parentSlot];
 							}
 						}
 					}
+
 					this.writeSlot(slotA, new Closure(proto, upvals));
 
 				case JUMP: pc += Instruction.argumentJump(instruction);
@@ -705,7 +714,7 @@ class VM {
 					if(callee is Closure) {
 						closure = cast callee;
 					} else if(callee is FunctionProto) {
-						closure = new Closure(cast callee, []);
+						closure = new Closure(cast callee, Tools.EMPTY_VEC());
 					}
 
 					if (closure != null) {
@@ -751,7 +760,7 @@ class VM {
 
 	/** converts the given `v` into something YOU (not a vm) can use :3 **/
 	inline function _toHaxe(v:Dynamic):Dynamic {
-		if(v is FunctionProto) v = new Closure(cast v, []);
+		if(v is FunctionProto) v = new Closure(cast v, Tools.EMPTY_VEC());
 		if(v is Closure) {
 			final c:Closure = cast v; // todo: make a proxy class
 			return c.__cacheHostFunc ??= Reflect.makeVarArgs((args:Array<Dynamic>) -> {
@@ -773,7 +782,7 @@ class VM {
 	// actual public api thing
 
 	public function execute(main:FunctionProto):Dynamic { // copying hscript cuz (DUH)
-		final main = new Closure(main, []);
+		final main = new Closure(main, Tools.EMPTY_VEC());
 		return this._toHaxe(this.callClosure(main, []));
 	}
 
