@@ -56,6 +56,7 @@ enum abstract Op(Int) from Int to Int {
 	var GTE;			// Reg(A) = RC(B) >= RC(C)
 }
 
+/** upvalue descriptor **/
 abstract UpvalueDesc(Int) {
 	public inline function new(fromParent:Bool, parentSlot:Int) {
 		this = (parentSlot <<1) | (fromParent ? 1 : 0);
@@ -77,7 +78,8 @@ abstract UpvalueDesc(Int) {
 	}
 }
 
-enum abstract UpvalueState(Int) from Int to Int {
+/** upvalue state **/
+enum abstract UpvalueState(Int) from Int {
 	var OPEN = 0x00;
 	var CLOSED;
 }
@@ -109,6 +111,7 @@ final class Upvalue {
 final class Closure {
 	var proto:FunctionProto;
 	var upvalues:Array<Upvalue>; // turn into a vector?
+	
 	var __cacheHostFunc:Dynamic = null;
 
 	function new(proto:FunctionProto, upvalues:Array<Upvalue>) {
@@ -234,7 +237,8 @@ final class Instruction {
 	}
 }
 
-enum abstract ValueKind(Int) from Int to Int {
+/** slot value kind **/
+enum abstract ValueKind(Int) from Int {
 	var KIND_NULL = 0x00;
 	var KIND_BOOL;
 	var KIND_INT;
