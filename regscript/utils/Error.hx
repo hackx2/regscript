@@ -50,7 +50,7 @@ final class Error {
 		final buf = new StringBuf();
 		buf.add(msg);
 
-		if (frames != null) for (i in frames) {
+		for (i in frames) {
 			/**
 			<error msg>
 				at <func name> (script.hx:621)
