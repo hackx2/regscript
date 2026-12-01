@@ -13,18 +13,8 @@ import regscript.types.Instruction;
 @:nullSafety(Strict)
 @:analyzer(user_var_fusion)
 class VM {
-	// make a cls file for this???
-	// should every instance be able to modify there own versions of these?
-
-	inline static final MAX_CONSTS = 1 << 15;
-	inline static final MAX_GLOBALS = 1 << 11;
-	inline static final NUM_REGISTERS = 1 << 16;
-
-	inline static final REGISTERS_START:Int = MAX_CONSTS + MAX_GLOBALS;
-	inline static final TOTAL_SLOTS:Int = REGISTERS_START + NUM_REGISTERS;
-	inline static final MAX_CALL_DEPTH:Int = 2048;
-
-	// ----
+	inline static final REGISTERS_START:Int = Config.MAX_CONSTS + Config.MAX_GLOBALS;
+	inline static final TOTAL_SLOTS:Int = REGISTERS_START + Config.NUM_REGISTERS;
 
 	/**
 	 * Holds the slot position to the actual value.
@@ -42,7 +32,7 @@ class VM {
 	// ----
 
 	var nextConstantSlot = 0;
-	var nextGlobalSlot = MAX_CONSTS;
+	var nextGlobalSlot = Config.MAX_CONSTS;
 
 	var currentClosure:Null<Closure> = null;
 	var openUpvalues:Array<Upvalue> = [];
@@ -65,10 +55,10 @@ class VM {
 		this.fileName = fileName;
 
 		this.instructions = new Vector<Int>(0);
-		this.savedFirstRegister = new Vector<Int>(MAX_CALL_DEPTH);
-		this.savedPc = new Vector<Int>(MAX_CALL_DEPTH);
-		this.savedResultSlot = new Vector<Int>(MAX_CALL_DEPTH);
-		this.savedClosure = new Vector<Closure>(MAX_CALL_DEPTH);
+		this.savedFirstRegister = new Vector<Int>(Config.MAX_CALL_DEPTH);
+		this.savedPc = new Vector<Int>(Config.MAX_CALL_DEPTH);
+		this.savedResultSlot = new Vector<Int>(Config.MAX_CALL_DEPTH);
+		this.savedClosure = new Vector<Closure>(Config.MAX_CALL_DEPTH);
 
 		this.globalSlotCache.fill(-1);
 
@@ -145,7 +135,7 @@ class VM {
 	var loadedProtos:Array<FunctionProto> = [];
 	function loadConstants(fn:FunctionProto):FunctionProto {
 		if (fn.constantsStart >= 0) return fn;
-		if (this.nextConstantSlot + fn.constants.length > MAX_CONSTS) this.error("Too many constants");
+		if (this.nextConstantSlot + fn.constants.length > Config.MAX_CONSTS) this.error("Too many constants");
 
 		fn.constantsStart = this.nextConstantSlot;
 		loadedProtos.push(fn);
@@ -347,7 +337,7 @@ class VM {
 
 	// todo: cache more stuff
 
-	var globalSlotCache = new Vector<Int>(MAX_CONSTS);
+	var globalSlotCache = new Vector<Int>(Config.MAX_CONSTS);
 	/** @param create - whether a slot should be made if not found **/
 	inline function globalSlotFor(constSlot:Int, create:Bool) {
 		var _slot = globalSlotCache[constSlot];
@@ -397,7 +387,7 @@ class VM {
 			this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
 		}
 
-		if (this.callDepth >= MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
+		if (this.callDepth >= Config.MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
 			this.error("stack overflow");
 		}
 	}
@@ -816,9 +806,9 @@ class VM {
 		}
 		nextConstantSlot = 0;
 
-		for (i in MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
+		for (i in Config.MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
 		globals.clear();
-		nextGlobalSlot = MAX_CONSTS;
+		nextGlobalSlot = Config.MAX_CONSTS;
 
 		openUpvalues = [];
 		currentClosure = null;
