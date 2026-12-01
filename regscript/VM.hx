@@ -572,6 +572,10 @@ class VM {
 					final argB = Instruction.argumentB(instruction);
 					this.copySlot(slotA, firstRegister + argB);
 
+				case THROW:
+					syncPc();
+					throw this.readSlot(slotA);
+
 				case LOAD_CONST:
 					final argBig = Instruction.argumentBig(instruction);
 					this.copySlot(slotA, constantsStart + argBig);

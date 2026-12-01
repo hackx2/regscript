@@ -25,7 +25,7 @@ final class Error {
 	public final col:Int;
 	#end
 
-	public function new(msg:EitherType<ErrorDef, String>, fileName:String, #if hscriptPos line:Int, col:Int, #end ?frames:Array<StackFrame>, isStacktrace:Bool = false) {
+	public function new(msg:EitherType<ErrorDef, String>, ?fileName:String, #if hscriptPos line:Int = 0, col:Int = 0, #end ?frames:Array<StackFrame>, isStacktrace:Bool = false) {
 		this.isStacktrace = isStacktrace;
 		
 		this.msg = msg is ErrorDef ? errorToString(cast msg) : cast msg;

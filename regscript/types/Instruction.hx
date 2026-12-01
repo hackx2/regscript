@@ -8,6 +8,7 @@ enum abstract Op(Int) from Int to Int {
 	var MOVE = 0x00;    // Reg(A) = Reg(B)
 	var CALL;			// Reg(A) = Reg(A)(Reg(A+1)...Reg(A+B))
 	var RETURN;			// return B != 0 ? Reg(A) : null
+	var THROW;			// throw RC(A)
 
 	var LOAD_CONST;     // Reg(A) = Const(Big)
 	var LOAD_BOOL;		// Reg(A) = 1 (true) or 0 (false)

@@ -43,7 +43,7 @@
     - [x] Load bool
     - [x] Load null
     - [x] call field
-    - [ ] Throw
+    - [x] Throw
     - [ ] arrays
       - [ ] `NEW_ARRAY`
       - [ ] `SET_INDEX`
@@ -98,3 +98,4 @@
 ### Scary
 - [ ] Macros?
 - [ ] Code running CLI
+- [ ] JIT for hot-loops using sljit cpp bindings

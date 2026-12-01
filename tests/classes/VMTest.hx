@@ -1,5 +1,6 @@
 package tests.classes;
 
+import regscript.utils.Error;
 import regscript.types.Instruction;
 import haxe.ds.StringMap;
 import haxe.ds.Vector;
@@ -898,6 +899,18 @@ final class VMTest extends Test {
 		Assert.equals(621, vm.execute(parseInt));
 		final parseIntNull = proto(ops, ["Std", "hi", "parseInt"], 0, 2, "parseInt null");
 		Assert.equals(null, vm.execute(parseIntNull));
+	}
+
+	function testThrow() {
+		final instructions = [
+			Instruction.makeInstructionBig(LOAD_CONST, 0,0),
+			Instruction.makeInstruction(THROW, 0)
+		];
+
+		assertError("hi", instructions, ["hi"]);
+
+		final err = new Error("hewwo");
+		assertError(err.toString(), instructions, [err]);
 	}
 }
 
