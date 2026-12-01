@@ -810,14 +810,28 @@ class VM {
 		globals.clear();
 		nextGlobalSlot = Config.MAX_CONSTS;
 
+		final regLimit = nativeTop > REGISTERS_START ? nativeTop : REGISTERS_START;
+		for(i in REGISTERS_START...regLimit) _nullSlot(i);
+
+		for(i in openUpvalues) i.close();
 		openUpvalues = [];
-		currentClosure = null;
+
+		for(i in 0...callDepth) {
+			savedClosure[i] = null;
+			savedFirstRegister[i] = null;
+			savedPc[i] = null;
+			savedResultSlot[i] = null;
+		}
+
 		for(p in loadedProtos) p.constantsStart = -1;
 		loadedProtos = [];
+
+		instructions = Tools.EMPTY_VEC();
+		constantsStart = 0;
+		firstRegister = 0;
+		pc = 0;
+		callDepth = 0;
 		nativeTop = 0;
 		currentClosure = null;
-
-		callDepth = 0;
-		pc = 0;
 	}
 }
