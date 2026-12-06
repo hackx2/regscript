@@ -44,9 +44,9 @@ class VM {
 
 	var callDepth:Int = 0;
 
-	var savedFirstRegister:Vector<Null<Int>>;
-	var savedPc:Vector<Null<Int>>;
-	var savedResultSlot:Vector<Null<Int>>;
+	var savedFirstRegister:Vector<Int>;
+	var savedPc:Vector<Int>;
+	var savedResultSlot:Vector<Int>;
 	var savedClosure:Vector<Null<Closure>>;
 
 	public var fileName:String;
@@ -214,17 +214,13 @@ class VM {
 	function popFrame(hasValue:Bool, registerSlot:Int):Void {
 		final frame = --this.callDepth;
 		final slot = this.savedResultSlot[frame];
-
 		final closure = this.savedClosure[frame];
-		final firstReg = this.savedFirstRegister[frame];
-		final prevPc = this.savedPc[frame];
 
-		if(slot != null) {
-			if(hasValue) this.copySlot(slot, registerSlot);
-			else this._nullSlot(slot);
-		}
-		if(closure != null && firstReg != null && prevPc != null) {
-			this.switchFrame(closure, firstReg, prevPc);
+		if(hasValue) this.copySlot(slot, registerSlot);
+		else this._nullSlot(slot);
+
+		if(closure != null) {
+			this.switchFrame(closure, this.savedFirstRegister[frame], this.savedPc[frame]);
 		}
 
 		this.savedClosure[frame] = null;
@@ -463,6 +459,7 @@ class VM {
 			final r = numFromSlot(slotR);
 			setFloat(slotA, $expr);
 		} else {
+			syncPc();
 			binaryFallback(op, slotA, slotL, slotR);
 		}
 	}
@@ -820,9 +817,6 @@ class VM {
 
 		for(i in 0...callDepth) {
 			savedClosure[i] = null;
-			savedFirstRegister[i] = null;
-			savedPc[i] = null;
-			savedResultSlot[i] = null;
 		}
 
 		for(p in loadedProtos) p.constantsStart = -1;
