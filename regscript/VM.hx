@@ -2,6 +2,7 @@ package regscript;
 
 import haxe.ds.Vector;
 import haxe.ds.StringMap;
+import haxe.macro.Expr.ExprOf;
 import haxe.extern.EitherType;
 
 import regscript.utils.Tools;
@@ -58,7 +59,7 @@ class VM {
 		this.savedFirstRegister = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedPc = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedResultSlot = new Vector<Int>(Config.MAX_CALL_DEPTH);
-		this.savedClosure = new Vector<Closure>(Config.MAX_CALL_DEPTH);
+		this.savedClosure = new Vector<Null<Closure>>(Config.MAX_CALL_DEPTH);
 
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
@@ -78,7 +79,7 @@ class VM {
 	inline function writeSlot(slot:Int, val:Dynamic):Void {
 		switch Type.typeof(val) {
 			case TNull:
-				_nullSlot(slot);
+				clearSlot(slot);
 			case TInt:
 				kinds[slot] = KIND_INT;
 				ints[slot] = (val : Int);
@@ -94,20 +95,27 @@ class VM {
 		}
 	}
 
-	inline function copySlot(to:Int, from:Int):Void {
-		final kind = this.kinds[from]; this.kinds[to] = kind;
-		this.ints[to] = this.ints[from];
-		this.floats[to] = this.floats[from];
-		this.objs[to] = this.objs[from];
+	macro static function copySlot(to:ExprOf<Int>, from:ExprOf<Int>) return macro{
+		final __to = $to;
+		final __from=$from;
+		final __kind=kinds[__from];
+
+		kinds[__to] = __kind;
+
+		switch __kind {
+			case KIND_INT, KIND_BOOL: ints[__to] = ints[__from];
+			case KIND_FLOAT: floats[__to] = floats[__from];
+			case KIND_OBJ: objs[__to] = objs[__from];
+			case _: // nothin' yes
+		}
 	}
 
-	inline function isTruthy(slot:Int):Bool {
-		final kind:ValueKind = this.kinds[slot];
-		return switch kind {
-			case KIND_NULL: false;
-			case KIND_BOOL: this.ints[slot] != 0;
-			case _: true;
-		}
+	macro static function clearSlot(slot:ExprOf<Int>)return macro {
+		final __slot = $slot;
+		kinds[__slot] = KIND_NULL;
+		ints[__slot] = 0;
+		floats[__slot] = 0.0;
+		objs[__slot] = null;
 	}
 
 	/** can't find? create the slot then lol **/
@@ -211,13 +219,13 @@ class VM {
 		this.savedResultSlot[frame] = resSlot;
 	}
 
-	function popFrame(hasValue:Bool, registerSlot:Int):Void {
+	inline function popFrame(hasValue:Bool, registerSlot:Int):Void {
 		final frame = --this.callDepth;
 		final slot = this.savedResultSlot[frame];
 		final closure = this.savedClosure[frame];
 
-		if(hasValue) this.copySlot(slot, registerSlot);
-		else this._nullSlot(slot);
+		if(hasValue) copySlot(slot, registerSlot);
+		else clearSlot(slot);
 
 		if(closure != null) {
 			this.switchFrame(closure, this.savedFirstRegister[frame], this.savedPc[frame]);
@@ -264,70 +272,6 @@ class VM {
 
 	inline function readUpvalue(slot:Int, uv:Upvalue):Void uv.state == OPEN ? copySlot(slot, uv.slot) : loadUpvalue(slot, uv);
 	inline function writeUpvalue(uv:Upvalue, slot:Int):Void uv.state == OPEN ? copySlot(uv.slot, slot) : storeUpvalue(uv, slot);
-
-	inline function _nullSlot(slot:Int):Void {
-		kinds[slot] = KIND_NULL;
-		ints[slot] = 0;
-		floats[slot] = 0.0;
-		objs[slot] = null;
-	}
-
-	inline function isEqual(slotL:Int, slotR:Int):Bool {
-		final kindL = this.kinds[slotL];
-		final kindR = this.kinds[slotR];
-
-		if (kindL == kindR) {
-			return switch kindL {
-				case KIND_NULL: true;
-				case KIND_BOOL, KIND_INT: this.ints[slotL] == this.ints[slotR];
-				case KIND_FLOAT: this.floats[slotL] == this.floats[slotR];
-				case KIND_OBJ: this.objs[slotL] == this.objs[slotR];
-			};
-		}
-
-		return bothNumbers(slotL, slotR) && numFromSlot(slotL) == numFromSlot(slotR);
-	}
-
-	inline function isNumber(slot:Int):Bool {
-		final k = this.kinds[slot];
-		return k == KIND_INT || k == KIND_FLOAT;
-	}
-
-	inline function bothNumbers(l:Int, r:Int):Bool
-		return isNumber(l) && isNumber(r);
-
-	inline function bothInts(l:Int, r:Int):Bool
-		return this.kinds[l] == KIND_INT && this.kinds[r] == KIND_INT;
-
-	/** gets a number from the given num slot, returning it as a float **/
-	inline function numFromSlot(slot:Int):Float
-		return this.kinds[slot] == KIND_INT ? this.ints[slot] : this.floats[slot];
-
-	inline function setInt(slot:Int, v:Int):Void {
-		this.kinds[slot] = KIND_INT;
-		this.ints[slot] = v;
-	}
-
-	inline function setFloat(slot:Int, v:Float):Void {
-		this.kinds[slot] = KIND_FLOAT;
-		this.floats[slot] = v;
-	}
-
-	inline function setBool(slot:Int, v:Bool):Void {
-		this.kinds[slot] = KIND_BOOL;
-		this.ints[slot] = v ? 1 : 0;
-	}
-
-	inline function slotOf(operand:Int):Int {
-		final fco = Instruction.FIRST_CONST_OPERAND;
-		return operand >= fco
-			? this.constantsStart + operand - fco
-			: this.firstRegister + operand;
-	}
-	/** Resolves slot of arg b**/
-	inline function slotOfB(instruction:Int):Int return slotOf(Instruction.argumentB(instruction));
-	/** Resolves slot of arg c **/
-	inline function slotOfC(instruction:Int):Int return slotOf(Instruction.argumentC(instruction));
 
 	// todo: cache more stuff
 
@@ -539,16 +483,81 @@ class VM {
 		final objs = this.objs;
 
 		var pc = this.pc;
-		inline function syncPc():Void this.pc = pc;
 		var instructions = this.instructions;
 		var constantsStart = this.constantsStart;
 		var firstRegister = this.firstRegister;
+
+		inline function syncPc():Void this.pc = pc;
 
 		inline function refreshFrame():Void {
 			pc = this.pc;
 			instructions = this.instructions;
 			constantsStart = this.constantsStart;
 			firstRegister = this.firstRegister;
+		}
+
+		inline function slotOf(operand:Int):Int {
+			final fco = Instruction.FIRST_CONST_OPERAND;
+			return operand >= fco
+				? constantsStart + operand - fco
+				: firstRegister + operand;
+		}
+		inline function slotOfB(instruction:Int):Int return slotOf(Instruction.argumentB(instruction));
+		inline function slotOfC(instruction:Int):Int return slotOf(Instruction.argumentC(instruction));
+
+		inline function isTruthy(slot:Int):Bool {
+			final kind:ValueKind = kinds[slot];
+			return switch kind {
+				case KIND_NULL: false;
+				case KIND_BOOL: ints[slot] != 0;
+				case _: true;
+			}
+		}
+
+		inline function isNumber(slot:Int):Bool {
+			final k = kinds[slot];
+			return k == KIND_INT || k == KIND_FLOAT;
+		}
+
+		inline function bothNumbers(l:Int, r:Int):Bool
+			return isNumber(l) && isNumber(r);
+
+		inline function bothInts(l:Int, r:Int):Bool
+			return kinds[l] == KIND_INT && kinds[r] == KIND_INT;
+
+		/** gets a number from the given num slot, returning it as a float **/
+		inline function numFromSlot(slot:Int):Float
+			return kinds[slot] == KIND_INT ? ints[slot] : floats[slot];
+
+		inline function isEqual(slotL:Int, slotR:Int):Bool {
+			final kindL = kinds[slotL];
+			final kindR = kinds[slotR];
+
+			if (kindL == kindR) {
+				return switch kindL {
+					case KIND_NULL: true;
+					case KIND_BOOL, KIND_INT: ints[slotL] == ints[slotR];
+					case KIND_FLOAT: floats[slotL] == floats[slotR];
+					case KIND_OBJ: objs[slotL] == objs[slotR];
+				};
+			}
+
+			return bothNumbers(slotL, slotR) && numFromSlot(slotL) == numFromSlot(slotR);
+		}
+
+		inline function setInt(slot:Int, v:Int):Void {
+			kinds[slot] = KIND_INT;
+			ints[slot] = v;
+		}
+
+		inline function setFloat(slot:Int, v:Float):Void {
+			kinds[slot] = KIND_FLOAT;
+			floats[slot] = v;
+		}
+
+		inline function setBool(slot:Int, v:Bool):Void {
+			kinds[slot] = KIND_BOOL;
+			ints[slot] = v ? 1 : 0;
 		}
 
 		while (true) {
@@ -559,7 +568,7 @@ class VM {
 			switch op {
 				case MOVE: // copy one slot to another
 					final argB = Instruction.argumentB(instruction);
-					this.copySlot(slotA, firstRegister + argB);
+					copySlot(slotA, firstRegister + argB);
 
 				case THROW:
 					syncPc();
@@ -567,10 +576,10 @@ class VM {
 
 				case LOAD_CONST:
 					final argBig = Instruction.argumentBig(instruction);
-					this.copySlot(slotA, constantsStart + argBig);
+					copySlot(slotA, constantsStart + argBig);
 
 				case LOAD_BOOL: setBool(slotA, Instruction.argumentB(instruction) != 0);
-				case LOAD_NULL: _nullSlot(slotA);
+				case LOAD_NULL: clearSlot(slotA);
 
 				case NEW_OBJECT: this.writeSlot(slotA, {});
 				case NEW_CLOSURE:
@@ -798,19 +807,19 @@ class VM {
 	/** Reset the vm (duh) **/
 	public function reset() { // todo: test me
 		for (i in 0...nextConstantSlot) {
-			_nullSlot(i);
+			clearSlot(i);
 			// only reset used global slots
 			globalSlotCache[i] = -1;
 		}
 		nextConstantSlot = 0;
 
-		for (i in Config.MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
+		for (i in Config.MAX_CONSTS...nextGlobalSlot) clearSlot(i);
 		// js complains abt this for some reason
 		@:nullSafety(Off) globals.clear();
 		nextGlobalSlot = Config.MAX_CONSTS;
 
 		final regLimit = nativeTop > REGISTERS_START ? nativeTop : REGISTERS_START;
-		for(i in REGISTERS_START...regLimit) _nullSlot(i);
+		for(i in REGISTERS_START...regLimit) clearSlot(i);
 
 		for(i in openUpvalues) i.close();
 		openUpvalues = [];
