@@ -387,67 +387,31 @@ class VM {
 	// scary macro funcs below :3
 	// not 100% on how macro functions work, but i think we can still use this class inside of a macro...
 	// not too sure on why you'd even want to do such a thing... lol
+	macro static function binop(int, float, expr) {
+		final skipInt = int.expr.match(EConst(CIdent("null")));
+		final skipFloat = float.expr.match(EConst(CIdent("null")));
 
-	// 25.11.2026 - okay what if i combine all these arith macro funcs
-	// into one single function with a few boolean toggles?
-	// exactly how it was before but, y'know, more organized.
-	macro static function arith(expr) return macro {
-		final slotL = slotOfB(instruction);
-		final slotR = slotOfC(instruction);
+		var func = macro {
+			syncPc();
+			binaryFallback(op, slotA, slotL, slotR);
+		};
 
-		if (bothInts(slotL, slotR)) {
-			final l = ints[slotL];
+		if(!skipFloat) func = macro if(bothNumbers(slotL, slotR)) {
+			final l = numFromSlot(slotL);
+			final r = numFromSlot(slotR);
+			$float(slotA, $expr);
+		} else $func;
+
+		if(!skipInt) func = macro if(bothInts(slotL, slotR)) {
+			final l =ints[slotL];
 			final r = ints[slotR];
-			setInt(slotA, $expr);
-		} else if (bothNumbers(slotL, slotR)) {
-			final l = numFromSlot(slotL);
-			final r = numFromSlot(slotR);
-			setFloat(slotA, $expr);
-		} else {
-			syncPc();
-			binaryFallback(op, slotA, slotL, slotR);
-		}
-	}
+			$int(slotA, $expr);
+		} else $func;
 
-	macro static function floatArith(expr) return macro {
-		final slotL = slotOfB(instruction);
-		final slotR = slotOfC(instruction);
-
-		if (bothNumbers(slotL, slotR)) {
-			final l = numFromSlot(slotL);
-			final r = numFromSlot(slotR);
-			setFloat(slotA, $expr);
-		} else {
-			syncPc();
-			binaryFallback(op, slotA, slotL, slotR);
-		}
-	}
-
-	macro static function intArith(expr) return macro {
-		final slotL = slotOfB(instruction);
-		final slotR = slotOfC(instruction);
-
-		if (bothInts(slotL, slotR)) {
-			final l = ints[slotL];
-			final r = ints[slotR];
-			setInt(slotA, $expr);
-		} else {
-			syncPc();
-			binaryFallback(op, slotA, slotL, slotR);
-		}
-	}
-
-	macro static function relationalOp(expr) return macro {
-		final slotL = slotOfB(instruction);
-		final slotR = slotOfC(instruction);
-
-		if (bothNumbers(slotL, slotR)) {
-			final l = numFromSlot(slotL);
-			final r = numFromSlot(slotR);
-			setBool(slotA, $expr);
-		} else {
-			syncPc();
-			binaryFallback(op, slotA, slotL, slotR);
+		return macro {
+			final slotL = slotOfB(instruction);
+			final slotR = slotOfC(instruction);
+			$func;
 		}
 	}
 
@@ -667,11 +631,11 @@ class VM {
 				case SET_GLOBAL: copySlot(globalSlotFor(constantsStart + Instruction.argumentBig(instruction), true), slotA);
 
 				// arithmetic operations (USING MACROS :DDDDDDD)
-				case ADD: arith(l + r);
-				case SUB: arith(l - r);
-				case MUL: arith(l * r);
-				case MOD: arith(l % nonZero(r));
-				case DIV: floatArith(l / nonZero(r));
+				case ADD: binop(setInt, setFloat, l + r);
+				case SUB: binop(setInt, setFloat, l - r);
+				case MUL: binop(setInt, setFloat, l * r);
+				case MOD: binop(setInt, setFloat, l % nonZero(r));
+				case DIV: binop(null, setFloat, l / nonZero(r));
 				case NEG: // -val
 					final slotB = slotOfB(instruction);
 					switch kinds[slotB] {
@@ -683,12 +647,12 @@ class VM {
 					}
 
 				// bitwise ops
-				case BAND: intArith(l & r);
-				case BOR: intArith(l | r);
-				case BXOR: intArith(l ^ r);
-				case SHL: intArith(l << r);
-				case SHR: intArith(l >> r);
-				case USHR: intArith(l >>> r);
+				case BAND: binop(setInt, null, l & r);
+				case BOR: binop(setInt, null, l | r);
+				case BXOR: binop(setInt, null, l ^ r);
+				case SHL: binop(setInt, null, l << r);
+				case SHR: binop(setInt, null, l >> r);
+				case USHR: binop(setInt, null, l >>> r);
 				case BNOT:
 					final slotB = slotOfB(instruction);
 					if (kinds[slotB] == KIND_INT) setInt(slotA, ~ints[slotB]);
@@ -701,10 +665,10 @@ class VM {
 				case EQ:  setBool(slotA, isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NEQ: setBool(slotA, !isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NOT: setBool(slotA, !isTruthy(slotOfB(instruction)));
-				case LT:  relationalOp(l < r);
-				case LTE: relationalOp(l <= r);
-				case GT:  relationalOp(l > r);
-				case GTE: relationalOp(l >= r);
+				case LT:  binop(setBool, setBool, l < r);
+				case LTE: binop(setBool, setBool, l <= r);
+				case GT:  binop(setBool, setBool, l > r);
+				case GTE: binop(setBool, setBool, l >= r);
 
 				case CALL:
 					syncPc();
