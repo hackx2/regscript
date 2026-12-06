@@ -60,8 +60,6 @@ class VM {
 		this.savedResultSlot = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedClosure = new Vector<Closure>(Config.MAX_CALL_DEPTH);
 
-		this.globalSlotCache.fill(-1);
-
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
 	}
@@ -337,7 +335,7 @@ class VM {
 
 	// todo: cache more stuff
 
-	var globalSlotCache = new Vector<Int>(Config.MAX_CONSTS);
+	var globalSlotCache = new Vector<Int>(Config.MAX_CONSTS, -1);
 	/** @param create - whether a slot should be made if not found **/
 	inline function globalSlotFor(constSlot:Int, create:Bool) {
 		var _slot = globalSlotCache[constSlot];
@@ -512,13 +510,12 @@ class VM {
 		this.nativeTop = reg > topAlternative ? reg : topAlternative;
 	}
 
-	function getField(obj:Dynamic, field:String):Dynamic {
+	inline function getField(obj:Dynamic, field:String):Dynamic {
 		if(obj == null) this.error(EInvalidAccess(field));
-		// :bypassAccessor stuff would go here :3
 		return Reflect.getProperty(obj, field);
 	}
 
-	function setField(obj:Dynamic, field:String, value:Dynamic):Void {
+	inline function setField(obj:Dynamic, field:String, value:Dynamic):Void {
 		if(obj==null) this.error(EInvalidAccess(field));
 		Reflect.setProperty(obj, field, value);
 	}
