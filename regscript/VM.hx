@@ -187,7 +187,7 @@ class VM {
 	}
 
 	/** Runtime error :3 **/
-	public function error(msg:EitherType<ErrorDef, String>) @:nullSafety(Off) {
+	public function error(msg:EitherType<ErrorDef, String>) {
 		final frames = this.captureFrames();
 		throw new Error(msg, fileName, #if hscriptPos 0,0, #end frames, true);
 		return null; // stops null safety from complaining
@@ -337,11 +337,15 @@ class VM {
 
 	var globalSlotCache = new Vector<Int>(Config.MAX_CONSTS, -1);
 	/** @param create - whether a slot should be made if not found **/
-	inline function globalSlotFor(constSlot:Int, create:Bool) {
-		var _slot = globalSlotCache[constSlot];
+	inline function globalSlotFor(constSlot:Int, create:Bool):Int {
+		var _slot:Int = globalSlotCache[constSlot] ?? -1;
 		if(_slot < 0) {
 			final name:String = this.objs[constSlot];
-			_slot = create ? _findFallbackSlot(name) : _findSlot(name);
+			if(name == null) {
+				this.error('missing global name at CONST slot $constSlot');
+			}
+			// fix njs complaining about blah blah cannot assign blah blah blah >:3
+			@:nullSafety(Off) _slot = create ? _findFallbackSlot(name) : _findSlot(name);
 			globalSlotCache[constSlot] = _slot;
 		}
 		return _slot;
@@ -804,7 +808,8 @@ class VM {
 		nextConstantSlot = 0;
 
 		for (i in Config.MAX_CONSTS...nextGlobalSlot) _nullSlot(i);
-		globals.clear();
+		// js complains abt this for some reason
+		@:nullSafety(Off) globals.clear();
 		nextGlobalSlot = Config.MAX_CONSTS;
 
 		final regLimit = nativeTop > REGISTERS_START ? nativeTop : REGISTERS_START;

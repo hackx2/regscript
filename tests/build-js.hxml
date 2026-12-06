@@ -1,0 +1,3 @@
+-lib hxnodejs
+-js tests/bin/njs/main.js
+tests/build.hxml
