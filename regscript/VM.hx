@@ -113,8 +113,6 @@ class VM {
 	macro static function clearSlot(slot:ExprOf<Int>)return macro {
 		final __slot = $slot;
 		kinds[__slot] = KIND_NULL;
-		ints[__slot] = 0;
-		floats[__slot] = 0.0;
 		objs[__slot] = null;
 	}
 
@@ -291,11 +289,14 @@ class VM {
 		return _slot;
 	}
 
-
 	/** for `div` and `mod`. if given arg is 0, throw :3**/
-	inline function nonZero<T>(v:T):T { // generics :D
-		if ((cast v : Float) == 0) this.error("division by zero");
-		return v;
+	macro static function nonZero(v) return macro{
+		final __v = $v;
+		if(__v ==0) {
+			syncPc();
+			error("division by zero");
+		}
+		__v;
 	}
 
 	function binaryFallback(op:Op, slotA:Int, slotL:Int, slotR:Int):Void {
@@ -417,6 +418,7 @@ class VM {
 			final r = numFromSlot(slotR);
 			setFloat(slotA, $expr);
 		} else {
+			syncPc();
 			binaryFallback(op, slotA, slotL, slotR);
 		}
 	}
@@ -430,6 +432,7 @@ class VM {
 			final r = ints[slotR];
 			setInt(slotA, $expr);
 		} else {
+			syncPc();
 			binaryFallback(op, slotA, slotL, slotR);
 		}
 	}
@@ -443,6 +446,7 @@ class VM {
 			final r = numFromSlot(slotR);
 			setBool(slotA, $expr);
 		} else {
+			syncPc();
 			binaryFallback(op, slotA, slotL, slotR);
 		}
 	}
@@ -663,11 +667,11 @@ class VM {
 				case SET_GLOBAL: copySlot(globalSlotFor(constantsStart + Instruction.argumentBig(instruction), true), slotA);
 
 				// arithmetic operations (USING MACROS :DDDDDDD)
-				case ADD: syncPc();arith(l + r);
-				case SUB: syncPc();arith(l - r);
-				case MUL: syncPc();arith(l * r);
-				case MOD: syncPc();arith(l % nonZero(r));
-				case DIV: syncPc();floatArith(l / nonZero(r));
+				case ADD: arith(l + r);
+				case SUB: arith(l - r);
+				case MUL: arith(l * r);
+				case MOD: arith(l % nonZero(r));
+				case DIV: floatArith(l / nonZero(r));
 				case NEG: // -val
 					final slotB = slotOfB(instruction);
 					switch kinds[slotB] {
@@ -679,12 +683,12 @@ class VM {
 					}
 
 				// bitwise ops
-				case BAND: syncPc();intArith(l & r);
-				case BOR: syncPc();intArith(l | r);
-				case BXOR: syncPc();intArith(l ^ r);
-				case SHL: syncPc();intArith(l << r);
-				case SHR: syncPc();intArith(l >> r);
-				case USHR: syncPc();intArith(l >>> r);
+				case BAND: intArith(l & r);
+				case BOR: intArith(l | r);
+				case BXOR: intArith(l ^ r);
+				case SHL: intArith(l << r);
+				case SHR: intArith(l >> r);
+				case USHR: intArith(l >>> r);
 				case BNOT:
 					final slotB = slotOfB(instruction);
 					if (kinds[slotB] == KIND_INT) setInt(slotA, ~ints[slotB]);
@@ -697,10 +701,10 @@ class VM {
 				case EQ:  setBool(slotA, isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NEQ: setBool(slotA, !isEqual(slotOfB(instruction), slotOfC(instruction)));
 				case NOT: setBool(slotA, !isTruthy(slotOfB(instruction)));
-				case LT:  syncPc();relationalOp(l < r);
-				case LTE: syncPc();relationalOp(l <= r);
-				case GT:  syncPc();relationalOp(l > r);
-				case GTE: syncPc();relationalOp(l >= r);
+				case LT:  relationalOp(l < r);
+				case LTE: relationalOp(l <= r);
+				case GT:  relationalOp(l > r);
+				case GTE: relationalOp(l >= r);
 
 				case CALL:
 					syncPc();
