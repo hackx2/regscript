@@ -137,7 +137,7 @@ class VM {
 	}
 
 	var loadedProtos:Array<FunctionProto> = [];
-	function loadConstants(fn:FunctionProto):FunctionProto {
+	@:nonVirtual function loadConstants(fn:FunctionProto):FunctionProto {
 		if (fn.constantsStart >= 0) return fn;
 		if (this.nextConstantSlot + fn.constants.length > Config.MAX_CONSTS) this.error("Too many constants");
 
@@ -247,7 +247,7 @@ class VM {
 	}
 
 	/**resolve or create an upvalue **/
-	function captureUpvalue(slot:Int):Upvalue {
+	@:nonVirtual function captureUpvalue(slot:Int):Upvalue {
 		var i = openUpvalues.length;
 		while (i > 0 && openUpvalues[i - 1].slot > slot) i --;
 		if(i > 0 && openUpvalues[i - 1].slot == slot) return openUpvalues[i -1];
@@ -258,7 +258,7 @@ class VM {
 	}
 
 	/**close all upvalues up until ``slot`**/
-	function closeUpvalues(slot:Int) while (openUpvalues.length > 0) {
+	@:nonVirtual function closeUpvalues(slot:Int) while (openUpvalues.length > 0) {
 		final uv = openUpvalues[openUpvalues.length-1];
 		if(uv.slot < slot) break;
 
@@ -299,7 +299,7 @@ class VM {
 		__v;
 	}
 
-	function binaryFallback(op:Op, slotA:Int, slotL:Int, slotR:Int):Void {
+	@:nonVirtual function binaryFallback(op:Op, slotA:Int, slotL:Int, slotR:Int):Void {
 		final l = this.readSlot(slotL), r = this.readSlot(slotR);
 
 		switch op {
@@ -336,7 +336,7 @@ class VM {
 	}
 
 	var nativeTop = 0;
-	function callClosure(closure:Closure, args:Array<Dynamic>):Dynamic {
+	@:nonVirtual function callClosure(closure:Closure, args:Array<Dynamic>):Dynamic {
 		final proto = closure.proto;
 		this.loadConstants(proto);
 
