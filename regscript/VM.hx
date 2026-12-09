@@ -17,6 +17,15 @@ class VM {
 	inline static final REGISTERS_START:Int = Config.MAX_CONSTS + Config.MAX_GLOBALS;
 	inline static final TOTAL_SLOTS:Int = REGISTERS_START + Config.NUM_REGISTERS;
 
+	// ----
+
+	// so, our VM uses parallel arrays(vectors) to avoid the overhead caused by dynamic boxing...
+	// the `globals` string map contains the slot position of the given variable.
+	// e.g., `globals.get('yo')` returns the slot position of value `yo`, which for this example is `22` (as var __slot)
+	// then, we retrieve the the slot kind (the identifier which tells us WHAT SLOT GROUP(vectors) WE SHOULD LOOK IN TO FIND THE VALUE WE WANT).
+	// this can be done by running `kinds[__slot (22)]`, for this example that will return KIND_BOOL (as var __kind).
+	// now, since we now know the slot position and the kind, we just do ints[__slot] (bools are stored as ints ; however, may change in the future)
+
 	/**
 	 * Holds the slot position to the actual value.
 	 * If for example you're looking for a float global
@@ -31,6 +40,8 @@ class VM {
 	var objs = new Vector<Dynamic>(TOTAL_SLOTS);
 
 	// ----
+
+	public var fileName:String;
 
 	var nextConstantSlot = 0;
 	var nextGlobalSlot = Config.MAX_CONSTS;
@@ -50,12 +61,10 @@ class VM {
 	var savedResultSlot:Vector<Int>;
 	var savedClosure:Vector<Null<Closure>>;
 
-	public var fileName:String;
-
 	public function new(fileName:String = "regscript.hx", ?globals:Map<String, Dynamic>) {
 		this.fileName = fileName;
 
-		this.instructions = new Vector<Int>(0);
+		this.instructions = Tools.EMPTY_VEC();
 		this.savedFirstRegister = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedPc = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedResultSlot = new Vector<Int>(Config.MAX_CALL_DEPTH);
@@ -95,25 +104,20 @@ class VM {
 		}
 	}
 
-	macro static function copySlot(to:ExprOf<Int>, from:ExprOf<Int>) return macro{
-		final __to = $to;
-		final __from=$from;
-		final __kind=kinds[__from];
-
-		kinds[__to] = __kind;
-
-		switch __kind {
-			case KIND_INT, KIND_BOOL: ints[__to] = ints[__from];
-			case KIND_FLOAT: floats[__to] = floats[__from];
-			case KIND_OBJ: objs[__to] = objs[__from];
+	inline function copySlot(to:Int, from:Int):Void {
+		final kind = kinds[from];
+		kinds[to] = kind;
+		switch kind {
+			case KIND_INT, KIND_BOOL: ints[to] = ints[from];
+			case KIND_FLOAT: floats[to] = floats[from];
+			case KIND_OBJ: objs[to] = objs[from];
 			case _: // nothin' yes
 		}
 	}
 
-	macro static function clearSlot(slot:ExprOf<Int>)return macro {
-		final __slot = $slot;
-		kinds[__slot] = KIND_NULL;
-		objs[__slot] = null;
+	inline function clearSlot(slot:Int):Void {
+		kinds[slot] = KIND_NULL;
+		objs[slot] = null;
 	}
 
 	/** can't find? create the slot then lol **/
@@ -294,7 +298,7 @@ class VM {
 		final __v = $v;
 		if(__v ==0) {
 			syncPc();
-			error("division by zero");
+			this.error("division by zero");
 		}
 		__v;
 	}
@@ -806,5 +810,23 @@ class VM {
 		callDepth = 0;
 		nativeTop = 0;
 		currentClosure = null;
+	}
+
+	var __disposed:Bool = false;
+	public function dispose():Void {
+		if(__disposed) return;
+
+		this.reset();
+		__disposed = true;
+
+		kinds = Tools.EMPTY_VEC();
+		ints = Tools.EMPTY_VEC();
+		floats = Tools.EMPTY_VEC();
+		objs = Tools.EMPTY_VEC();
+		globalSlotCache = Tools.EMPTY_VEC();
+		savedFirstRegister = Tools.EMPTY_VEC();
+		savedPc = Tools.EMPTY_VEC();
+		savedResultSlot = Tools.EMPTY_VEC();
+		savedClosure = Tools.EMPTY_VEC();
 	}
 }
