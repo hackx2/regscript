@@ -441,7 +441,7 @@ class VM {
 		if(obj==null) this.error(EInvalidAccess(field));
 
 		final prop = Reflect.getProperty(obj, field);
-		final func:Dynamic = this._toHaxe(prop);
+		final func:Dynamic = this.toNative(prop);
 
 		if(!Reflect.isFunction(func)) this.error(ENotAFunction(field));
 
@@ -603,7 +603,7 @@ class VM {
 					final slotC = slotOfC(instruction);
 
 					this.protectRegisters();
-					this.setField(this.readSlot(slotA), fieldName, this._toHaxe(this.readSlot(slotC)));
+					this.setField(this.readSlot(slotA), fieldName, this.toNative(this.readSlot(slotC)));
 				case CALL_FIELD:
 					syncPc();
 
@@ -613,7 +613,7 @@ class VM {
 					this.protectRegisters(slotA + argC + 1);
 
 					final obj = this.readSlot(slotA);
-					final args:Array<Dynamic> = [for(i in 1...argC+1) this._toHaxe(this.readSlot(slotA + i))];
+					final args:Array<Dynamic> = [for(i in 1...argC+1) this.toNative(this.readSlot(slotA + i))];
 					this.writeSlot(slotA, this.callField(obj, fieldName, args));
 
 				case GET_UPVALUE:
@@ -706,7 +706,7 @@ class VM {
 							nativeTop = argTop;
 						}
 
-						final args:Array<Dynamic> = [for (i in 1...argB + 1) this._toHaxe(this.readSlot(slotA + i))];
+						final args:Array<Dynamic> = [for (i in 1...argB + 1) this.toNative(this.readSlot(slotA + i))];
 						this.writeSlot(slotA, Reflect.callMethod(null, callee, args));
 					} else {
 						this.error('Cannot call ${this.readSlot(slotA)}');
@@ -728,12 +728,12 @@ class VM {
 	}
 
 	/** converts the given `v` into something YOU (not a vm) can use :3 **/
-	inline function _toHaxe(v:Dynamic):Dynamic {
+	inline function toNative(v:Dynamic):Dynamic {
 		if(v is FunctionProto) v = new Closure(cast v, Tools.EMPTY_VEC());
 		if(v is Closure) {
 			final c:Closure = cast v; // todo: make a proxy class
 			return c.__cacheHostFunc ??= Reflect.makeVarArgs((args:Array<Dynamic>) -> {
-				return this._toHaxe(this.callClosure(c,args));
+				return this.toNative(this.callClosure(c,args));
 			});
 		}
 		return v;
@@ -752,12 +752,12 @@ class VM {
 
 	public function execute(main:FunctionProto):Dynamic { // copying hscript cuz (DUH)
 		final main = new Closure(main, Tools.EMPTY_VEC());
-		return this._toHaxe(this.callClosure(main, []));
+		return this.toNative(this.callClosure(main, []));
 	}
 
 	/** call `name` with `?args` **/
 	public function call(name:String, ?args:Array<Dynamic>):Dynamic {
-		return this._toHaxe(this.callValue(this._getGlobal(name), args ?? []));
+		return this.toNative(this.callValue(this._getGlobal(name), args ?? []));
 	}
 
 	/** set `name` to `val` **/
@@ -768,7 +768,7 @@ class VM {
 	/** get `name` **/
 	public function get(name:String):Dynamic { // `getGlobal` throws, while this doesn't...
 		final slot = this.globals.get(name);
-		return slot == null ? null : this._toHaxe(this.readSlot(slot));
+		return slot == null ? null : this.toNative(this.readSlot(slot));
 	}
 
 	/** returns with `name` exists within the globals table**/
