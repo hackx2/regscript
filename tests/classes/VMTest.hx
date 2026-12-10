@@ -18,7 +18,7 @@ final class VMTest extends Test {
 		instructions:Array<Op>, constants:Array<Dynamic>,
 		arity:Int, regs:Int, name:String, ?upvals:Array<UpvalueDesc>
 	) {
-		return new FunctionProto(Vector.fromArrayCopy(instructions), constants, arity, regs, name, [], [], upvals);
+		return new FunctionProto(Vector.fromArrayCopy(instructions), constants, arity, arity, regs, name, [], [], upvals);
 	}
 
 	@:ignore function runInstructions(instructions:Array<Op>, constants:Array<Dynamic>, ?globals:StringMap<Dynamic>):Dynamic {
@@ -358,7 +358,7 @@ final class VMTest extends Test {
 		final proto = new FunctionProto(Vector.fromArrayCopy([
 			Instruction.makeInstruction(ADD, 0, 0, 1),
 			Instruction.makeInstruction(RETURN, 0, 1)
-		]), [], 2, 2, "addTwo", [], []);
+		]), [], 2, 2, 2, "addTwo", [], []);
 
 		assertInstructions(55, [
 			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
@@ -372,6 +372,42 @@ final class VMTest extends Test {
 			Instruction.makeInstructionBig(LOAD_CONST, 1, 1),
 			Instruction.makeInstruction(CALL, 0, 1)
 		], [proto, 3]);
+	}
+
+	function testOptionalArgCall() {
+		final proto = new FunctionProto(Vector.fromArrayCopy([
+			Instruction.makeInstruction(RETURN,1,1)
+		]), [], 2,1,2, "retarg2",[],[]);
+
+		// arg 1 is 22
+		// arg 2 is null
+		// proto returns arg 2, which is... null lol
+		assertInstructions(null, [
+			Instruction.makeInstructionBig(LOAD_CONST,0,0),
+			Instruction.makeInstructionBig(LOAD_CONST,1,1),
+			Instruction.makeInstruction(CALL,0,1),
+		], [proto, 22]);
+
+		// pass optional arg
+		assertInstructions(621, [
+			Instruction.makeInstructionBig(LOAD_CONST,0,0),
+			Instruction.makeInstructionBig(LOAD_CONST,1,1),
+			Instruction.makeInstructionBig(LOAD_CONST,2,2),
+			Instruction.makeInstruction(CALL,0,2), // gives both 20 & 621
+		], [proto, 20, 621]);
+
+		assertError("expects 1 to 2 arg(s), got 0", [
+			Instruction.makeInstructionBig(LOAD_CONST, 0,0),
+			Instruction.makeInstruction(CALL,0,0)
+		], [proto]);
+
+		assertError("expects 1 to 2 arg(s), got 3", [
+			Instruction.makeInstructionBig(LOAD_CONST,0,0),
+			Instruction.makeInstructionBig(LOAD_CONST,1,1),
+			Instruction.makeInstructionBig(LOAD_CONST,2,1),
+			Instruction.makeInstructionBig(LOAD_CONST,3,1),
+			Instruction.makeInstruction(CALL,0,3),
+		], [proto, 621]);
 	}
 
 	function testNewObj() {

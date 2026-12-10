@@ -7,6 +7,7 @@ import haxe.extern.EitherType;
 
 import regscript.utils.Tools;
 import regscript.utils.Error;
+import regscript.types.VMFlags;
 import regscript.types.Instruction;
 
 // based on luas register vm
@@ -61,8 +62,12 @@ class VM {
 	var savedResultSlot:Vector<Int>;
 	var savedClosure:Vector<Null<Closure>>;
 
-	public function new(fileName:String = "regscript.hx", ?globals:Map<String, Dynamic>) {
+	/** optional vm flags... defaults to Config.VM_FLAGS**/
+	public var flags:VMFlags;
+
+	public function new(fileName:String = "regscript.hx", ?globals:Map<String, Dynamic>, ?flags:VMFlags) {
 		this.fileName = fileName;
+		this.flags = flags ?? Config.VM_FLAGS;
 
 		this.instructions = Tools.EMPTY_VEC();
 		this.savedFirstRegister = new Vector<Int>(Config.MAX_CALL_DEPTH);
@@ -328,15 +333,26 @@ class VM {
 	}
 
 	inline function checkClosureCall(proto:FunctionProto, arity:Int, firstReg:Int):Void {
-		// actually enforcing arity when calling a closure
-		// oh wait, we should impl rest. y'know, the (...args) stuffs
-		if (arity != proto.arity) {
-			this.error('${proto.name} expects ${proto.arity} arg(s), got $arity');
-		}
-
 		if (this.callDepth >= Config.MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
 			this.error("stack overflow");
 		}
+	}
+
+	// now arity is strictly enforced 
+	inline function fitArgs(proto:FunctionProto, args, first:Int) if(args!=proto.arity) {
+		trace([args,proto.arity]);
+		if(args!=proto.arity)argsMismatch(proto, args, first);
+	}
+
+	@:nonVirtual function argsMismatch(proto:FunctionProto, args, first:Int) {
+		final strictFlags = (flags & VMFlags.STRICT_ARITY) != 0;
+		//trace(strictFlags);
+		if(strictFlags && (args < proto.minArity || args > proto.arity)) {
+			final wants = proto.minArity == proto.arity ? '${proto.arity}' : '${proto.minArity} to ${proto.arity}';
+			this.error('${proto.name} expects $wants arg(s), got $args');
+		}
+		// set all ommited optionals to null (just clear the slot, bro)
+		for(i in args...proto.arity) clearSlot(first+i);
 	}
 
 	var nativeTop = 0;
@@ -353,6 +369,8 @@ class VM {
 		// reg x (x + 1 ... x+b)
 		// b is basically the max argument thing
 		for (i in 0...args.length) this.writeSlot(first + i, args[i]);
+
+		this.fitArgs(proto, args.length, first);
 
 		final depth = this.callDepth;
 
@@ -691,6 +709,7 @@ class VM {
 						this.loadConstants(proto);
 						final firstArgPos = slotA+1;
 						this.checkClosureCall(proto, argB, firstArgPos);
+						this.fitArgs(proto, argB, firstArgPos);
 						this.pushFrame(slotA);
 						this.switchFrame(closure, firstArgPos, 0);
 

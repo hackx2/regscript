@@ -254,6 +254,8 @@ final class FunctionProto {
 
 	/** How many arguments this proto declares **/
 	var arity:Int; // think smart
+	/** the amount of args that MUST BE passed in**/
+	var minArity:Int;
 
 	var name:String;
 	var constantsStart:Int = -1;
@@ -267,7 +269,7 @@ final class FunctionProto {
 
 	function new(
 		instructions:Vector<Int>, constants:Array<Dynamic>,
-		arity:Int, registersNeeded:Int, name:String = "<fn>",
+		arity:Int, minArity:Int, registersNeeded:Int, name:String = "<fn>",
 		lines:Array<Int>, cols:Array<Int>,
 		?uDescs:Array<UpvalueDesc>
 	) {
@@ -275,8 +277,10 @@ final class FunctionProto {
 		this.constants = constants;
 		this.registersNeeded = registersNeeded;
 		this.name = name;
-		this.arity = arity;
 		this.upvalueDecs = uDescs ?? [];
+		
+		this.arity = arity;
+		this.minArity = minArity < 0 ? arity : minArity;
 
 		#if hscriptPos
 		this.lines = lines ?? [];

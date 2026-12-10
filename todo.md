@@ -16,6 +16,8 @@
 - [ ] Deadcode Elimination / Optimizer stage
 - [ ] Register VM
   - [ ] Steal unsafe reflect from somewhere
+  - [ ] optional proto args
+  - [ ] rest (y'know :D the `...bullcrap`)
   - [X] Upvalues
   - [X] Closures
   - [x] FunctionProto
