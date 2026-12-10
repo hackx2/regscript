@@ -655,6 +655,23 @@ final class VMTest extends Test {
 		Assert.equals(621, vm.execute(idk));
 		vm.reset();
 		Assert.equals(621, vm.execute(idk));
+
+		//// reset cache'd
+		final vm = new VM();
+
+		final s = proto([
+			Instruction.makeInstructionBig(LOAD_CONST, 0,1),
+			Instruction.makeInstructionBig(SET_GLOBAL, 0,0),
+			Instruction.makeInstruction(RETURN,0,0)
+		], ["x", 1], 0,1, "s");
+		vm.execute(s);vm.reset();
+
+		final s = proto([
+			Instruction.makeInstructionBig(GET_GLOBAL, 0,0),
+			Instruction.makeInstruction(RETURN,0,0)
+		], ["x"], 0,1, "s");
+
+		Assert.raises(()-> vm.execute(s), Error);
 	}
 
 	function testAddToPreSetGlobal() {
