@@ -873,19 +873,20 @@ final class VMTest extends Test {
 
 	function testFieldErrors() {
 		// get on null
-		assertError("Invalid access to field field", [
+		final invalidAccessForField = Error.errorToString(EInvalidAccess("field"));
+		assertError(invalidAccessForField, [
 			Instruction.makeInstruction(LOAD_NULL, 1),
 			Instruction.makeInstruction(GET_FIELD, 0, 1, Instruction.constant(0))
 		], ["field"]);
 
 		// set on null
-		assertError("Invalid access to field field", [
+		assertError(invalidAccessForField, [
 			Instruction.makeInstruction(LOAD_NULL, 1),
 			Instruction.makeInstruction(SET_FIELD, 1, Instruction.constant(0), Instruction.constant(1))
 		], ["field", 22]);
 
 		// call on null
-		assertError("Invalid access to field func", [
+		assertError(Error.errorToString(EInvalidAccess("func")), [
 			Instruction.makeInstruction(LOAD_NULL, 1),
 			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(0), 0)
 		], ["func"]);
@@ -893,13 +894,13 @@ final class VMTest extends Test {
 		final cls = new DummyCls();
 
 		// missing func
-		assertError("nope is not a function", [
+		assertError(Error.errorToString(ENotAFunction("nope")), [
 			Instruction.makeInstructionBig(LOAD_CONST, 1, 0),
 			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(1), 0)
 		], [cls, "nope"]);
 
 		// field exists but isnt a function
-		assertError("str is not a function", [
+		assertError(Error.errorToString(ENotAFunction("str")), [
 			Instruction.makeInstructionBig(LOAD_CONST, 1, 0),
 			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(1), 0)
 		], [cls, "str"]);
