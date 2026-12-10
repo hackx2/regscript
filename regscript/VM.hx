@@ -340,13 +340,11 @@ class VM {
 
 	// now arity is strictly enforced 
 	inline function fitArgs(proto:FunctionProto, args, first:Int) if(args!=proto.arity) {
-		trace([args,proto.arity]);
 		if(args!=proto.arity)argsMismatch(proto, args, first);
 	}
 
 	@:nonVirtual function argsMismatch(proto:FunctionProto, args, first:Int) {
 		final strictFlags = (flags & VMFlags.STRICT_ARITY) != 0;
-		//trace(strictFlags);
 		if(strictFlags && (args < proto.minArity || args > proto.arity)) {
 			final wants = proto.minArity == proto.arity ? '${proto.arity}' : '${proto.minArity} to ${proto.arity}';
 			this.error('${proto.name} expects $wants arg(s), got $args');
@@ -796,7 +794,7 @@ class VM {
 	}
 
 	/** Reset the vm (duh) **/
-	public function reset() { // todo: test me
+	public function reset() {
 		for (i in 0...nextConstantSlot) {
 			clearSlot(i);
 			// only reset used global slots
