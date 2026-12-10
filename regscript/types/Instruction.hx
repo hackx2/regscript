@@ -256,6 +256,8 @@ final class FunctionProto {
 	var arity:Int; // think smart
 	/** the amount of args that MUST BE passed in**/
 	var minArity:Int;
+	/**rest**/
+	var hasRest:Bool;
 
 	var name:String;
 	var constantsStart:Int = -1;
@@ -270,17 +272,21 @@ final class FunctionProto {
 	function new(
 		instructions:Vector<Int>, constants:Array<Dynamic>,
 		arity:Int, minArity:Int, registersNeeded:Int, name:String = "<fn>",
-		lines:Array<Int>, cols:Array<Int>,
-		?uDescs:Array<UpvalueDesc>
+		lines:Array<Int>, cols:Array<Int>, // AAAA SO UGLYYYYY
+		?uDescs:Array<UpvalueDesc>, hasRest:Bool = false 
 	) {
 		this.instructions = instructions;
 		this.constants = constants;
-		this.registersNeeded = registersNeeded;
 		this.name = name;
 		this.upvalueDecs = uDescs ?? [];
 		
+		this.hasRest = hasRest;
 		this.arity = arity;
 		this.minArity = minArity < 0 ? arity : minArity;
+
+		//yessir
+		final min = arity+(hasRest?1:0); // +1 cuz the rest array needs a register too :3
+		this.registersNeeded = registersNeeded<min?min:registersNeeded; // im so sorry
 
 		#if hscriptPos
 		this.lines = lines ?? [];

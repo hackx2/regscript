@@ -147,20 +147,17 @@ class VM {
 
 	var loadedProtos:Array<FunctionProto> = [];
 	@:nonVirtual function loadConstants(fn:FunctionProto):FunctionProto {
-		if (fn.constantsStart >= 0) return fn;
+		if (fn.constantsStart >= 0 && loadedProtos.indexOf(fn) != -1) return fn;
 		if (this.nextConstantSlot + fn.constants.length > Config.MAX_CONSTS) this.error("Too many constants");
 
 		fn.constantsStart = this.nextConstantSlot;
-		loadedProtos.push(fn);
+		if (loadedProtos.indexOf(fn) == -1) loadedProtos.push(fn);
 		this.nextConstantSlot += fn.constants.length;
 
 		for (i in 0...fn.constants.length) {
 			final v:Dynamic = fn.constants[i];
 			this.writeSlot(fn.constantsStart + i, v);
-			if (v is FunctionProto) {
-				// recurse
-				this.loadConstants((cast v : FunctionProto));
-			}
+			if (v is FunctionProto) this.loadConstants((cast v : FunctionProto));
 		}
 
 		return fn;
@@ -333,24 +330,37 @@ class VM {
 	}
 
 	inline function checkClosureCall(proto:FunctionProto, arity:Int, firstReg:Int):Void {
-		if (this.callDepth >= Config.MAX_CALL_DEPTH || firstReg + proto.registersNeeded > TOTAL_SLOTS) {
+		final registersNeeded = proto.registersNeeded;
+		final needed = registersNeeded > arity ? registersNeeded:arity;
+
+		if (this.callDepth >= Config.MAX_CALL_DEPTH || firstReg + needed > TOTAL_SLOTS) {
 			this.error("stack overflow");
 		}
 	}
 
-	// now arity is strictly enforced 
-	inline function fitArgs(proto:FunctionProto, args, first:Int) if(args!=proto.arity) {
-		if(args!=proto.arity)argsMismatch(proto, args, first);
-	}
-
-	@:nonVirtual function argsMismatch(proto:FunctionProto, args, first:Int) {
+	// now arity is strictly enforced
+	function fitArgs(proto:FunctionProto, args:Int, first:Int):Void/* if(proto.hasRest || args!=proto.arity) */{ // im stupid... i'll fix this later
 		final strictFlags = (flags & VMFlags.STRICT_ARITY) != 0;
-		if(strictFlags && (args < proto.minArity || args > proto.arity)) {
-			final wants = proto.minArity == proto.arity ? '${proto.arity}' : '${proto.minArity} to ${proto.arity}';
-			this.error('${proto.name} expects $wants arg(s), got $args');
+		final arity = proto.arity;
+
+		var rest = [];
+		if(proto.hasRest) {
+			if(strictFlags && args < proto.minArity) {
+				this.error('${proto.name} expects at least ${proto.minArity} arg(s), got $args');
+			}
+
+			for(i in arity...args) rest.push(readSlot(first+i));
+		} else if (args != arity) {
+			if(strictFlags && (args < proto.minArity || args > arity)) {
+				final wants = proto.minArity == arity ? '$arity' : '${proto.minArity} to $arity';
+				this.error('${proto.name} expects $wants arg(s), got $args');
+			}
 		}
+
 		// set all ommited optionals to null (just clear the slot, bro)
-		for(i in args...proto.arity) clearSlot(first+i);
+		for(i in args...arity) clearSlot(first+i);
+
+		if(proto.hasRest) writeSlot(first+arity, rest);
 	}
 
 	var nativeTop = 0;

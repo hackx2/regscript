@@ -965,6 +965,38 @@ final class VMTest extends Test {
 		final err = new Error("hewwo");
 		assertError(err.toString(), instructions, [err]);
 	}
+
+	function testRestArgs() {
+		// return the length of the given rest :3
+		final f = new FunctionProto(Vector.fromArrayCopy([
+			Instruction.makeInstruction(GET_FIELD, 2, 1, Instruction.constant(0)),
+			Instruction.makeInstruction(RETURN, 2, 1)
+		]), ["length"], 1, 1, 3, "f", [], [], [], true);
+
+		// f(10, 1,1,1)
+		assertInstructions(3, [
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 1, 1),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
+			Instruction.makeInstructionBig(LOAD_CONST, 3, 2),
+			Instruction.makeInstructionBig(LOAD_CONST, 4, 2),
+			Instruction.makeInstruction(CALL, 0, 4)
+		], [f, 10, 1]);
+
+		// empty rest
+		// should fill expected arity with nulls
+		assertInstructions(0, [
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 1, 1),
+			Instruction.makeInstruction(CALL, 0, 1)
+		], [f, 10]);
+
+		// zero args err
+		assertError("expects at least 1 arg(s), got 0", [
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstruction(CALL, 0, 0)
+		], [f]);
+	}
 }
 
 // for testin' get/set field op codes
