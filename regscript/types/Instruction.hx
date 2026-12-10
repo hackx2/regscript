@@ -78,6 +78,15 @@ abstract UpvalueDesc(Int) {
 	}
 }
 
+/** slot value kind **/
+enum abstract ValueKind(Int) from Int {
+	var KIND_NULL = 0x00;
+	var KIND_BOOL;
+	var KIND_INT;
+	var KIND_FLOAT;
+	var KIND_OBJ; // anything that isn't a float, bool or int
+}
+
 /** upvalue state **/
 enum abstract UpvalueState(Int) from Int {
 	var OPEN = 0x00;
@@ -110,9 +119,9 @@ final class Upvalue {
 @:publicFields
 final class Closure {
 	var proto:FunctionProto;
-	var upvalues:Vector<Upvalue>; // turn into a vector?
+	var upvalues:Vector<Upvalue>;
 
-	var __cacheHostFunc:Dynamic = null;
+	var __func:Dynamic = null;
 
 	function new(proto:FunctionProto, upvalues:Vector<Upvalue>) {
 		this.proto = proto;
@@ -237,15 +246,6 @@ final class Instruction {
 	}
 }
 
-/** slot value kind **/
-enum abstract ValueKind(Int) from Int {
-	var KIND_NULL = 0x00;
-	var KIND_BOOL;
-	var KIND_INT;
-	var KIND_FLOAT;
-	var KIND_OBJ; // anything that isn't a float, bool or int
-}
-
 @:publicFields
 final class FunctionProto {
 	var instructions:Vector<Int>;
@@ -273,13 +273,13 @@ final class FunctionProto {
 		instructions:Vector<Int>, constants:Array<Dynamic>,
 		arity:Int, minArity:Int, registersNeeded:Int, name:String = "<fn>",
 		lines:Array<Int>, cols:Array<Int>, // AAAA SO UGLYYYYY
-		?uDescs:Array<UpvalueDesc>, hasRest:Bool = false 
+		?uDescs:Array<UpvalueDesc>, hasRest:Bool = false
 	) {
 		this.instructions = instructions;
 		this.constants = constants;
 		this.name = name;
 		this.upvalueDecs = uDescs ?? [];
-		
+
 		this.hasRest = hasRest;
 		this.arity = arity;
 		this.minArity = minArity < 0 ? arity : minArity;

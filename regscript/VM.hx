@@ -591,11 +591,11 @@ class VM {
 					final closure = this.currentClosure;
 
 					for(i in 0...protoLength) {
-						final desc = upvalDescs[i];
-						final parentSlot = desc.parentSlot;
-						final slot = firstRegister+parentSlot;
+						final desc:UpvalueDesc = upvalDescs[i];
+						final parentSlot:Int = desc.parentSlot;
 
-						if(desc.fromParent) {
+						if (desc.fromParent) {
+							final slot:Int = firstRegister + parentSlot;
 							upvals[i] = captureUpvalue(slot);
 						} else {
 							if(closure == null) {
@@ -759,7 +759,7 @@ class VM {
 		if(v is FunctionProto) v = new Closure(cast v, Tools.EMPTY_VEC());
 		if(v is Closure) {
 			final c:Closure = cast v; // todo: make a proxy class
-			return c.__cacheHostFunc ??= Reflect.makeVarArgs((args:Array<Dynamic>) -> {
+			return c.__func ??= Reflect.makeVarArgs((args:Array<Dynamic>) -> {
 				return this.toNative(this.callClosure(c,args));
 			});
 		}
