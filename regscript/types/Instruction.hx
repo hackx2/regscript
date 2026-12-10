@@ -26,7 +26,7 @@ enum abstract Op(Int) from Int to Int {
 
 	var CALL_FIELD;		// Reg(A) = Reg(A).Const(B)(Reg(A+1)...Reg(A+C)) | A = field ~ B = field name ~ C arg count
 	var GET_FIELD; 		// Reg(A) = Reg(B).Const(C)
-	var SET_FIELD;		// Reg(A).Const(B) = Reg(B)
+	var SET_FIELD;		// Reg(A).Const(B) = RC(C)
 
 	var JUMP;			// pc += (Reg(B) + Jump Offset)
 	var JUMP_IF_FALSE;	// if(!Reg(A)) pc += (Reg(B) + Jump Offset)
