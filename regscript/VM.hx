@@ -475,6 +475,10 @@ class VM {
 		return Reflect.callMethod(obj, func, args);
 	}
 
+	// once finishing this vm we should start on writing the cpp-only JIT compiler
+	// it'll only be for heavy maths blocks as i dont think JIT'ifying a hot-loop that uses reflect
+	// would make a meaningful difference to performance PLUS it seems like a lot of work to implement
+	// machine code-based reflect lookups. also, i think ima use sljit compiler -orbl
 	function run(depth:Int):Dynamic {
 		final kinds = this.kinds;
 		final ints = this.ints;
