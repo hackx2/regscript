@@ -39,6 +39,7 @@ class VM {
 	var floats = new Vector<Float>(TOTAL_SLOTS);
 	var ints = new Vector<Int>(TOTAL_SLOTS);
 	var objs = new Vector<Dynamic>(TOTAL_SLOTS);
+	var upvals = new Vector<Null<Upvalue>>(TOTAL_SLOTS);
 
 	// ----
 
@@ -48,7 +49,6 @@ class VM {
 	var nextGlobalSlot = Config.MAX_CONSTS;
 
 	var currentClosure:Null<Closure> = null;
-	var openUpvalues:Array<Upvalue> = [];
 
 	var instructions:Vector<Int>;
 	var constantsStart:Int = 0;
@@ -252,26 +252,27 @@ class VM {
 		objs[slot] = uv.obj;
 	}
 
+	var upvalTop = 0;
+
 	/**resolve or create an upvalue **/
 	@:nonVirtual function captureUpvalue(slot:Int):Upvalue {
-		var i = openUpvalues.length;
-		while (i > 0 && openUpvalues[i - 1].slot > slot) i --;
-		if(i > 0 && openUpvalues[i - 1].slot == slot) return openUpvalues[i -1];
-
-		final uv = new Upvalue(slot);
-		openUpvalues.insert(i, uv);
+		var uv = upvals[slot];
+		if(uv == null) {
+			uv = new Upvalue(slot);
+			if(slot >= upvalTop) upvalTop = slot+1;
+			upvals[slot] = uv;
+		}
 		return uv;
 	}
 
 	/**close all upvalues up until ``slot`**/
-	@:nonVirtual function closeUpvalues(slot:Int) while (openUpvalues.length > 0) {
-		final uv = openUpvalues[openUpvalues.length-1];
-		if(uv.slot < slot) break;
-
-		storeUpvalue(uv, uv.slot);
-
-		uv.close();
-		openUpvalues.pop();
+	@:nonVirtual function closeUpvalues(slot:Int) for(i in slot...upvalTop) {
+		final uv = upvals[i];
+		if(uv!=null) {
+			storeUpvalue(uv, i);
+			uv.close();
+			upvals[i] = null;// dealloc
+		}
 	}
 
 	inline function readUpvalue(slot:Int, uv:Upvalue):Void uv.state == OPEN ? copySlot(slot, uv.slot) : loadUpvalue(slot, uv);
@@ -820,8 +821,14 @@ class VM {
 		final regLimit = nativeTop > REGISTERS_START ? nativeTop : REGISTERS_START;
 		for(i in REGISTERS_START...regLimit) clearSlot(i);
 
-		for(i in openUpvalues) i.close();
-		openUpvalues = [];
+		// reset upvalues
+		for(i in REGISTERS_START...TOTAL_SLOTS) {
+			final uv = upvals[i];
+			if(uv != null) {
+				uv.close();
+				upvals[i] = null;
+			}
+		}
 
 		for(i in 0...callDepth) {
 			savedClosure[i] = null;
@@ -850,6 +857,7 @@ class VM {
 		ints = Tools.EMPTY_VEC();
 		floats = Tools.EMPTY_VEC();
 		objs = Tools.EMPTY_VEC();
+		upvals = Tools.EMPTY_VEC();
 		globalSlotCache = Tools.EMPTY_VEC();
 		savedFirstRegister = Tools.EMPTY_VEC();
 		savedPc = Tools.EMPTY_VEC();
