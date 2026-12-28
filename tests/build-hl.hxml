@@ -1,2 +1,2 @@
 tests/build.hxml
---hl tests/hl/main.hl
+--hl tests/bin/hl/main.hl

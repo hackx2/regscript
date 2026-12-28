@@ -1,6 +1,7 @@
 package regscript;
 
 import haxe.ds.Vector;
+import haxe.ds.ObjectMap;
 import haxe.ds.StringMap;
 import haxe.macro.Expr.ExprOf;
 import haxe.extern.EitherType;
@@ -145,13 +146,13 @@ class VM {
 		};
 	}
 
-	var loadedProtos:Array<FunctionProto> = [];
+	var loadedProtos = new ObjectMap<FunctionProto, Bool>();
 	@:nonVirtual function loadConstants(fn:FunctionProto):FunctionProto {
-		if (fn.constantsStart >= 0 && loadedProtos.indexOf(fn) != -1) return fn;
+		if (fn.constantsStart >= 0 && loadedProtos.exists(fn)) return fn;
 		if (this.nextConstantSlot + fn.constants.length > Config.MAX_CONSTS) this.error("Too many constants");
 
 		fn.constantsStart = this.nextConstantSlot;
-		if (loadedProtos.indexOf(fn) == -1) loadedProtos.push(fn);
+		loadedProtos.set(fn, true);
 		this.nextConstantSlot += fn.constants.length;
 
 		for (i in 0...fn.constants.length) {
@@ -307,7 +308,7 @@ class VM {
 	}
 
 	@:nonVirtual function binaryFallback(op:Op, slotA:Int, slotL:Int, slotR:Int):Void {
-		final l = this.readSlot(slotL), r = this.readSlot(slotR);
+		final l:Dynamic = this.readSlot(slotL), r:Dynamic = this.readSlot(slotR);
 
 		switch op {
 			case ADD:
@@ -344,13 +345,13 @@ class VM {
 		final strictFlags = (flags & VMFlags.STRICT_ARITY) != 0;
 		final arity = proto.arity;
 
-		var rest = [];
+		var rest:Null<Array<Dynamic>> = null;
 		if(proto.hasRest) {
 			if(strictFlags && args < proto.minArity) {
 				this.error('${proto.name} expects at least ${proto.minArity} arg(s), got $args');
 			}
 
-			for(i in arity...args) rest.push(readSlot(first+i));
+			rest = [for(i in arity...args) readSlot(first+i)];
 		} else if (args != arity) {
 			if(strictFlags && (args < proto.minArity || args > arity)) {
 				final wants = proto.minArity == arity ? '$arity' : '${proto.minArity} to $arity';
@@ -361,7 +362,7 @@ class VM {
 		// set all ommited optionals to null (just clear the slot, bro)
 		for(i in args...arity) clearSlot(first+i);
 
-		if(proto.hasRest) writeSlot(first+arity, rest);
+		if(rest != null) writeSlot(first+arity, rest);
 	}
 
 	var nativeTop = 0;
@@ -838,8 +839,8 @@ class VM {
 			savedClosure[i] = null;
 		}
 
-		for(p in loadedProtos) p.constantsStart = -1;
-		loadedProtos = [];
+		for(p in loadedProtos.keys()) p.constantsStart = -1;
+		loadedProtos = new ObjectMap<FunctionProto, Bool>();
 
 		instructions = Tools.EMPTY_VEC();
 		constantsStart = 0;
