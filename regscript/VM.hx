@@ -267,13 +267,19 @@ class VM {
 	}
 
 	/**close all upvalues up until ``slot`**/
-	@:nonVirtual function closeUpvalues(slot:Int) for(i in slot...upvalTop) {
-		final uv = upvals[i];
-		if(uv!=null) {
-			storeUpvalue(uv, i);
-			uv.close();
-			upvals[i] = null;// dealloc
+	@:nonVirtual function closeUpvalues(slot:Int) {
+		if(slot >= upvalTop) return;
+
+		for(i in slot...upvalTop) {
+			final uv = upvals[i];
+			if(uv != null) {
+				storeUpvalue(uv, i);
+				uv.close();
+				upvals[i] = null;
+			}
 		}
+
+		upvalTop = slot;
 	}
 
 	inline function readUpvalue(slot:Int, uv:Upvalue):Void uv.state == OPEN ? copySlot(slot, uv.slot) : loadUpvalue(slot, uv);
@@ -311,7 +317,7 @@ class VM {
 		final l:Dynamic = this.readSlot(slotL), r:Dynamic = this.readSlot(slotR);
 
 		switch op {
-			case ADD:
+			case ADD if(l is String || r is String):
 				this.writeSlot(slotA, Std.string(l) + Std.string(r));
 				return;
 			case _:
