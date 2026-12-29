@@ -1,3 +1,4 @@
 --main tests.Test
 -L utest
 --dce no
+-D REGION

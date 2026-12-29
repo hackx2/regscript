@@ -1,3 +1,5 @@
+ORBL!! DELETE THIS ONCE EVERYTHING (yes, everything) HAS BEEN COMPLETED !!!!!!!!
+
 ## Todo
 ### Main
 - [x] Lexer
@@ -16,14 +18,14 @@
 - [ ] Deadcode Elimination / Optimizer stage
 - [ ] Register VM
   - [ ] Steal unsafe reflect from somewhere
-  - [ ] optional proto args
-  - [ ] rest (y'know :D the `...bullcrap`)
+  - [x] optional proto args
+  - [x] rest (y'know :D the `...bullcrap`)
   - [X] Upvalues
   - [X] Closures
   - [x] FunctionProto
-  - [ ] Interop
+  - [x] Interop
     - [x] method calls w/ `this` using `CALL_FIELD`
-    - [ ] property access using reflect
+    - [x] property access using reflect
     - [x] vm.call
     - [x] vm.set
     - [x] vm.exists
@@ -46,10 +48,20 @@
     - [x] Load null
     - [x] call field
     - [x] Throw
-    - [ ] arrays
-      - [ ] `NEW_ARRAY`
-      - [ ] `SET_INDEX`
-      - [ ] `GET_INDEX`
+    - [x] try/catch
+      - [x] `TRY_BEGIN`
+      - [x] `TRY_END`
+    - [x] Closures
+      - [x] `NEW_CLOSURE`
+      - [x] `GET_UPVALUE`
+      - [x] `SET_UPVALUE`
+      - [x] `CLOSE_UPVALUE`
+    - [x] arrays
+      - [x] `NEW_ARRAY`
+      - [x] `SET_INDEX`
+      - [x] `GET_INDEX`
+    - [x] `NEW_MAP`
+    - [x] `NEW_INSTANCE`
     - [X] new obj (anon struct)
     - [x] set field
     - [x] get field

@@ -1,9 +1,10 @@
 package regscript;
 
 import haxe.ds.Vector;
+import haxe.ds.IntMap;
 import haxe.ds.ObjectMap;
 import haxe.ds.StringMap;
-import haxe.macro.Expr.ExprOf;
+import haxe.Constraints.IMap;
 import haxe.extern.EitherType;
 
 import regscript.utils.Tools;
@@ -39,7 +40,7 @@ class VM {
 	var kinds = new Vector<ValueKind>(TOTAL_SLOTS);
 	var floats = new Vector<Float>(TOTAL_SLOTS);
 	var ints = new Vector<Int>(TOTAL_SLOTS);
-	var objs = new Vector<Dynamic>(TOTAL_SLOTS);
+	var objs = new Vector<Dynamic>(TOTAL_SLOTS); // ? rename this to `dyns`?
 	var upvals = new Vector<Null<Upvalue>>(TOTAL_SLOTS);
 
 	// ----
@@ -63,6 +64,9 @@ class VM {
 	var savedResultSlot:Vector<Int>;
 	var savedClosure:Vector<Null<Closure>>;
 
+	var handlerTop:Int = 0;
+	var handlers:Vector<Handler>;
+
 	/** optional vm flags... defaults to Config.VM_FLAGS**/
 	public var flags:VMFlags;
 
@@ -75,6 +79,9 @@ class VM {
 		this.savedPc = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedResultSlot = new Vector<Int>(Config.MAX_CALL_DEPTH);
 		this.savedClosure = new Vector<Null<Closure>>(Config.MAX_CALL_DEPTH);
+
+		this.handlers = new Vector<Handler>(Config.MAX_CALL_DEPTH);
+		for(i in 0...handlers.length) handlers[i] = new Handler();
 
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
@@ -482,11 +489,81 @@ class VM {
 		return Reflect.callMethod(obj, func, args);
 	}
 
+	function catchThrown(e:Dynamic):Void {
+		final h = handlers[--handlerTop];
+
+		closeUpvalues(h.slot);
+		while(callDepth > h.depth) {
+			savedClosure[--callDepth] = null;
+		}
+
+		final closure:Null<Closure> = h.closure;
+		if(closure != null) {
+			switchFrame(closure, h.first, h.pc);
+		}
+
+		writeSlot(h.slot, e);
+	}
+
+	function pushHandler(slot:Int, catchPc:Int):Void {
+		if(handlerTop >= Config.MAX_CALL_DEPTH) {
+			this.error('too many nested try/catch blocks');
+		}
+
+		final h = handlers[handlerTop++];
+		h.closure = currentClosure;
+		h.first = firstRegister;
+		h.depth = callDepth;
+		h.pc = catchPc;
+		h.slot = slot;
+	}
+
+	// i wanna use #if REGION so baddd
+	// QwQ
+	// im lwk codename rotted
+
+	function getIndex(obj:Dynamic, key:Dynamic):Dynamic {
+		if(obj is Array) {
+			if(!(key is Int)) this.error('Array index must be an Int, got $key');
+			return (cast obj: Array<Dynamic>)[(key:Int)];
+		}
+
+		if(obj is IMap) return (cast obj : IMap<Dynamic, Dynamic>).get(key);
+
+		this.error('Cannot index $obj');
+		return null;
+	}
+
+	// i need to start explicitly typing everything.
+	function setIndex(obj:Dynamic, key:Dynamic, value:Dynamic):Void {
+		if(obj is Array) {
+			if(!(key is Int)) this.error('Array index must be an Int, got $key');
+			(cast obj: Array<Dynamic>)[(key:Int)] = value;
+		} else if(obj is IMap) {
+			(cast obj : IMap<Dynamic, Dynamic>).set(key, value);
+		} else {
+			this.error('Cannot index $obj');
+		}
+	}
+
+	function run(depth:Int):Dynamic {
+		final base = handlerTop;
+
+		while (true) try {
+			final res= dispatch(depth);
+			handlerTop = base;
+			return res;
+		} catch(e:Dynamic) {
+			if(handlerTop <= base) Error.rethrow(e); // again, is there event a point to this?
+			catchThrown(e);
+		}
+	}
+
 	// once finishing this vm we should start on writing the cpp-only JIT compiler
 	// it'll only be for heavy maths blocks as i dont think JIT'ifying a hot-loop that uses reflect
 	// would make a meaningful difference to performance PLUS it seems like a lot of work to implement
 	// machine code-based reflect lookups. also, i think ima use sljit compiler -orbl
-	function run(depth:Int):Dynamic {
+	function dispatch(depth:Int):Dynamic {
 		final kinds = this.kinds;
 		final ints = this.ints;
 		final floats = this.floats;
@@ -591,6 +668,37 @@ class VM {
 				case LOAD_BOOL: setBool(slotA, Instruction.argumentB(instruction) != 0);
 				case LOAD_NULL: clearSlot(slotA);
 
+				// where do i put this
+				case ARRAY_PUSH: { // just ignore me bro
+					(objs[slotA] : Array<Dynamic>).push(this.toNative(this.readSlot(slotOfB(instruction))));
+				}
+
+				case TRY_BEGIN:
+					syncPc();
+					this.pushHandler(slotA, pc + Instruction.argumentJump(instruction));
+				case TRY_END: handlerTop--;
+
+				case NEW_INSTANCE:
+					syncPc();
+					final argB = Instruction.argumentB(instruction);
+					this.protectRegisters(slotA+argB+1);
+
+					final cls:Dynamic = this.readSlot(slotA);
+					if(cls == null) {
+						this.error('Cannot instantiate null :CCCCCC');
+					}
+
+					final args:Array<Dynamic> = [for(i in 1...argB + 1) this.toNative(this.readSlot(slotA+i))];
+					this.writeSlot(slotA, Type.createInstance(cls, args));
+
+				case NEW_MAP:
+					final map:Dynamic = switch (Instruction.argumentB(instruction):MapKind) {
+						case STRING_KEYS: new StringMap<Dynamic>();
+						case INT_KEYS: new IntMap<Dynamic>();
+						case _: new ObjectMap<Dynamic, Dynamic>();
+					}
+					this.writeSlot(slotA, map);
+				case NEW_ARRAY: this.writeSlot(slotA, ([]: Array<Dynamic>));
 				case NEW_OBJECT: this.writeSlot(slotA, {});
 				case NEW_CLOSURE:
 					final argBig = Instruction.argumentBig(instruction);
@@ -625,6 +733,15 @@ class VM {
 				case JUMP: pc += Instruction.argumentJump(instruction);
 				case JUMP_IF_FALSE: if (!isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
 				case JUMP_IF_TRUE: if(isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
+
+				case GET_INDEX:
+					syncPc();
+					final obj = this.readSlot(slotOfB(instruction));
+					this.writeSlot(slotA, this.getIndex(obj, this.readSlot(slotOfC(instruction))));
+				case SET_INDEX:
+					syncPc();
+					final key = this.readSlot(slotOfB(instruction));
+					this.setIndex(this.readSlot(slotA), key, this.toNative(this.readSlot(slotOfC(instruction))));
 
 				case GET_FIELD:
 					syncPc();
@@ -755,7 +872,15 @@ class VM {
 					syncPc();
 					final hasVal = Instruction.argumentB(instruction) != 0;
 					this.closeUpvalues(firstRegister);
-					if(callDepth == depth) return hasVal ? this.readSlot(slotA) : null;
+
+					while(handlerTop > 0 && handlers[handlerTop-1].first >= firstRegister) {
+						handlerTop--;
+					}
+
+					if(callDepth == depth) {
+						return hasVal ? this.readSlot(slotA) : null;
+					}
+
 					this.popFrame(hasVal, slotA);
 					refreshFrame();
 
@@ -826,7 +951,7 @@ class VM {
 
 		for (i in Config.MAX_CONSTS...nextGlobalSlot) clearSlot(i);
 		// js complains abt this for some reason
-		@:nullSafety(Off) globals.clear();
+		#if js @:nullSafety(Off) #end globals.clear();
 		nextGlobalSlot = Config.MAX_CONSTS;
 
 		final regLimit = nativeTop > REGISTERS_START ? nativeTop : REGISTERS_START;
@@ -841,9 +966,8 @@ class VM {
 			}
 		}
 
-		for(i in 0...callDepth) {
-			savedClosure[i] = null;
-		}
+		for(h in handlers) h.closure = null;
+		for(i in 0...callDepth) savedClosure[i] = null;
 
 		for(p in loadedProtos.keys()) p.constantsStart = -1;
 		loadedProtos = new ObjectMap<FunctionProto, Bool>();
@@ -854,6 +978,7 @@ class VM {
 		pc = 0;
 		callDepth = 0;
 		nativeTop = 0;
+		handlerTop = 0;
 		currentClosure = null;
 	}
 
@@ -861,7 +986,7 @@ class VM {
 	public function dispose():Void {
 		if(__disposed) return;
 
-		this.reset();
+		this.reset(); // pointless?
 		__disposed = true;
 
 		kinds = Tools.EMPTY_VEC();
@@ -869,10 +994,21 @@ class VM {
 		floats = Tools.EMPTY_VEC();
 		objs = Tools.EMPTY_VEC();
 		upvals = Tools.EMPTY_VEC();
+		handlers = Tools.EMPTY_VEC();
 		globalSlotCache = Tools.EMPTY_VEC();
 		savedFirstRegister = Tools.EMPTY_VEC();
 		savedPc = Tools.EMPTY_VEC();
 		savedResultSlot = Tools.EMPTY_VEC();
 		savedClosure = Tools.EMPTY_VEC();
 	}
+}
+
+@:publicFields
+private class Handler {
+	var depth:Int = 0;
+	var pc:Int = 0;
+	var slot:Int = 0;
+	var first:Int = 0;
+	var closure:Null<Closure> = null;
+	function new() {}
 }

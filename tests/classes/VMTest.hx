@@ -9,7 +9,7 @@ import utest.Assert;
 import utest.Test;
 import regscript.VM;
 
-enum abstract ThrowAssertType(String) to String from String {
+enum abstract ThrowAssertType(String) to String from String { // idk how i feel about this
 	var DivideZero = "division by zero";
 }
 // check the todo
@@ -997,6 +997,215 @@ final class VMTest extends Test {
 			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
 			Instruction.makeInstruction(CALL, 0, 0)
 		], [f]);
+	}
+
+	function testArrays() {
+		Assert.same([1, 621], runInstructions([
+			Instruction.makeInstruction(NEW_ARRAY, 0),
+			Instruction.makeInstruction(ARRAY_PUSH, 0, Instruction.constant(0)),
+			Instruction.makeInstruction(ARRAY_PUSH, 0, Instruction.constant(1)),
+			Instruction.makeInstruction(SET_INDEX, 0, Instruction.constant(0), Instruction.constant(2))
+		], [1, 2, 621]));
+
+		assertInstructions(621, [
+			Instruction.makeInstruction(GET_INDEX, 0, Instruction.constant(0), Instruction.constant(1))
+		], [([1, 621, 2] : Array<Int>), 1]);
+
+		assertError("Array index must be an Int", [
+			Instruction.makeInstruction(NEW_ARRAY, 1),
+			Instruction.makeInstruction(GET_INDEX, 0, 1, Instruction.constant(0))
+		], ["mrrp"]);
+
+		assertError("Cannot index", [
+			Instruction.makeInstruction(GET_INDEX, 0, Instruction.constant(0), Instruction.constant(0))
+		], [621]);
+	}
+
+	function testMaps() {
+		inline function testKey(kind:MapKind, key:Dynamic) assertInstructions(621, [
+			Instruction.makeInstruction(NEW_MAP, 1, kind),
+			Instruction.makeInstruction(SET_INDEX, 1, Instruction.constant(0), Instruction.constant(1)),
+			Instruction.makeInstruction(GET_INDEX, 0, 1, Instruction.constant(0))
+		], [key, 621]);
+
+		testKey(STRING_KEYS, "e");
+		testKey(INT_KEYS, 621);
+		testKey(OBJECT_KEYS, {a: "a"});
+
+		assertInstructions(null, [
+			Instruction.makeInstruction(NEW_MAP, 1, STRING_KEYS),
+			Instruction.makeInstruction(GET_INDEX, 0, 1, Instruction.constant(0))
+		], ["meow"]);
+	}
+
+	function testNewInstance() {
+		final res:Dynamic = runInstructions([
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 1, 1),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
+			Instruction.makeInstruction(NEW_INSTANCE, 0, 2)
+		], [DummyPoint, 24, 621]);
+		Assert.isOfType(res, DummyPoint);
+		Assert.equals(24, res.x);
+		Assert.equals(621, res.y);
+
+		// attempt to instantiate null
+		assertError("Cannot instantiate null", [
+			Instruction.makeInstruction(LOAD_NULL, 0),
+			Instruction.makeInstruction(NEW_INSTANCE, 0,0)
+		], []);
+	}
+
+	#if REGION // TRY / CATCH TESTS
+	function testTryCatch() {
+		#if REGION // nothing thrown, catch is skipped
+		assertInstructions("ok", [
+			Instruction.makeTryBegin(1, 3),
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstruction(TRY_END),
+			Instruction.makeJump(1),
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 1)
+		], ["ok", "nop"]);
+		#end
+
+		#if REGION // thrown vals lands in the catch register
+		assertInstructions("dies.mp3", [
+			Instruction.makeTryBegin(0, 3),
+			Instruction.makeInstructionBig(LOAD_CONST, 1, 0),
+			Instruction.makeInstruction(THROW, 1),
+			Instruction.makeInstruction(TRY_END)
+		], ["dies.mp3"]);
+		#end
+
+		#if REGION // errs are catchable
+		assertInstructions("267 life sentences", [
+			Instruction.makeTryBegin(1, 3),
+			Instruction.makeInstruction(DIV, 0, Instruction.constant(0), Instruction.constant(1)),
+			Instruction.makeInstruction(TRY_END),
+			Instruction.makeJump(1),
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 2)
+		], [1, 0, "267 life sentences"]);
+		#end
+	}
+
+	function testTryAcrossCalls() {
+		// ig it's time to start using regions Heh
+		#if REGION // script to script
+		final thrower = proto([
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstruction(THROW, 0)
+		], ["aaaa"], 0, 1, "thrower");
+
+		assertInstructions("aaaa", [
+			Instruction.makeTryBegin(0, 3),
+			Instruction.makeInstructionBig(NEW_CLOSURE, 1, 0),
+			Instruction.makeInstruction(CALL, 1, 0),
+			Instruction.makeInstruction(TRY_END)
+		], [thrower]);
+		#end
+
+		#if REGION // script to host(haxe duh) to script
+		final cls = new DummyCls();
+		final throwFunction = proto([Instruction.makeInstruction(THROW, 0)], [], 1, 1, "throwFunction");
+
+		assertInstructions("FROM HOST", [
+			Instruction.makeTryBegin(0, 5),
+			Instruction.makeInstructionBig(LOAD_CONST, 1, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
+			Instruction.makeInstructionBig(LOAD_CONST, 3, 3),
+			Instruction.makeInstruction(CALL_FIELD, 1, Instruction.constant(1), 2),
+			Instruction.makeInstruction(TRY_END)
+		], [cls, "call", throwFunction, "FROM HOST"]);
+		#end
+	}
+
+	function testTryNesting() {
+		#if REGION // inner catch rethrows to the outer one
+
+		/**
+
+		var res;
+		try {
+			try {
+				throw "mrrp"
+			} catch (inner)	{
+				throw inner; // rethrow (mrrp)
+			}
+		} catch (outer) {
+			res = outer; // mrrp
+		}
+
+		return res; // mrrp
+
+		**/
+
+		assertInstructions("mrrp", [
+			Instruction.makeTryBegin(0, 6), // outer
+			Instruction.makeTryBegin(1, 3), // inner
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 0),
+			Instruction.makeInstruction(THROW, 2),
+			Instruction.makeInstruction(TRY_END),
+			Instruction.makeInstruction(THROW, 1), // inner catch
+			Instruction.makeInstruction(TRY_END)
+		], ["mrrp"]);
+		#end
+
+		#if REGION
+		assertError("mrrp", [
+			Instruction.makeTryBegin(0, 2),
+			Instruction.makeInstruction(TRY_END),
+			Instruction.makeJump(1),
+			Instruction.makeInstruction(RETURN, 0, 1),
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstruction(THROW, 0)
+		], ["mrrp"]);
+		#end
+	}
+	#end
+
+	function testReturnInsideTry() {
+		final early = proto([
+			Instruction.makeTryBegin(0, 1),
+			// try block
+			Instruction.makeInstruction(RETURN, 0, 0),
+			// catch block
+			Instruction.makeInstruction(RETURN, 0, 0)
+		], [], 0, 1, "early");
+
+		// throwing shouldn't be caught by early's try/catch handler
+		assertError("after", [
+			Instruction.makeInstructionBig(NEW_CLOSURE, 0, 0),
+			Instruction.makeInstruction(CALL, 0, 0),
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 1),
+			Instruction.makeInstruction(THROW, 0)
+		], [early, "after"]);
+	}
+
+	function testCatchClosesUpvalues() {
+		final get = proto([
+			Instruction.makeInstruction(GET_UPVALUE, 0, 0),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		], [], 0, 1, "get", [new UpvalueDesc(true, 2)]);
+
+		assertInstructions("not overwritten", [
+			Instruction.makeTryBegin(1, 4),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 1),
+			Instruction.makeInstructionBig(NEW_CLOSURE, 0, 0),
+			Instruction.makeInstruction(THROW, 2),
+			Instruction.makeInstruction(TRY_END),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
+			Instruction.makeInstruction(CALL, 0, 0)
+		], [get, "not overwritten", "overwritten lol"]);
+	}
+}
+
+@:keep class DummyPoint {
+	public var x:Int;
+	public var y:Int;
+
+	public function new(x:Int, y:Int) {
+		this.x = x;
+		this.y = y;
 	}
 }
 

@@ -15,10 +15,19 @@ enum abstract Op(Int) from Int to Int {
 	var LOAD_NULL;		// Reg(A) = null
 
 	var NEW_OBJECT;		// Reg(A) = {}
+	var NEW_ARRAY;		// Reg(A) = []
+	var NEW_MAP;		// Reg(A) = new Map | B = MapKind
+	var NEW_INSTANCE;	// Reg(A) = new Reg(A)(Reg(A+1)...Reg(A+B))
+
+	var TRY_BEGIN;		// catch is at pc+offset, thrown val goes in Reg(A)
+	var TRY_END;		// drop the currrent handler
+	var ARRAY_PUSH;		// Reg(A).push(RC(B))
 
 	var NEW_CLOSURE; 	// Reg(A) = new Closure(Const(Big) as FunctionProto)
 	var CLOSE_UPVALUES;	// close ever upvalue on Reg(A) or above
 
+	var GET_INDEX;		// Reg(A) = Reg(B)[RC(C)]
+	var SET_INDEX;		// Reg(A)[RC(B)] = RC(C)
 	var GET_UPVALUE;	// Reg(A) = Upvalue(B)
 	var SET_UPVALUE;	// Upvalue(B) = Reg(A)
 	var GET_GLOBAL;		// Reg(A) = Globals[Const(Big)]
@@ -54,6 +63,12 @@ enum abstract Op(Int) from Int to Int {
 	var LTE;			// Reg(A) = RC(B) <= RC(C)
 	var GT;				// Reg(A) = RC(B) > RC(C)
 	var GTE;			// Reg(A) = RC(B) >= RC(C)
+}
+
+enum abstract MapKind(Int) from Int to Int {
+	var STRING_KEYS = 0x00;
+	var INT_KEYS;
+	var OBJECT_KEYS;
 }
 
 /** upvalue descriptor **/
@@ -181,7 +196,7 @@ final class Instruction {
 	}
 
 	/**
-	 * uh jumping an instruction..? (im so buns at explaining, sorry)
+	 * Jumping an instruction (using the given `distance`).
 	 *
 	 * @param distance  jump distance
 	 * @return          32-bit instruction int [straight faced emoji] lol
@@ -194,7 +209,7 @@ final class Instruction {
 	}
 
 	/**
-	 * uh jumping an instruction based on whether the conditional has been met or not..? (im so buns at explaining, sorry)
+	 * Jumping an instruction (using the given `distance`) based on whether the conditional has been met, or not.
 	 *
 	 * @param op        the conditional jump operation (jump if false / true)
 	 * @param register  the register that contains the condition value
@@ -203,6 +218,15 @@ final class Instruction {
 	 */
 	inline static function makeConditionalJump(op:ConditionalJumpOp, register:Int, distance:Int):Int {
 		return makeInstructionBig(op, register, distance + JUMP_OFFSET);
+	}
+
+	// TODO: doc
+	/**
+	 * @param register The register that receives the thrown value (if thrown).
+	 * @param distance Amount of instructions to skip, counted from the one after `TRY_BEGIN`, to reach the catch
+	 */
+	inline static function makeTryBegin(register:Int, distance:Int) {
+		return makeInstructionBig(Op.TRY_BEGIN, register, distance + JUMP_OFFSET);
 	}
 
 	// for constant or register operations (e.g. ADD)
