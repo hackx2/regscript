@@ -310,6 +310,8 @@ class VM {
 		return _slot;
 	}
 
+	// ? do i get rid of macro methods to allow people to use the vm within the macro context?
+	
 	/** for `div` and `mod`. if given arg is 0, throw :3**/
 	macro static function nonZero(v) return macro{
 		final __v = $v;
@@ -941,7 +943,7 @@ class VM {
 	}
 
 	/** Reset the vm (duh) **/
-	public function reset() {
+	public function reset():Void {
 		for (i in 0...nextConstantSlot) {
 			clearSlot(i);
 			// only reset used global slots

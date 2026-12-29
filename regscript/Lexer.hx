@@ -149,18 +149,18 @@ final class Token {
 }
 
 // self explanatory, no?
-inline function isIdentifierChar(code:Int) {
+inline function isIdentifierChar(code:Int):Bool {
 	return (code >= "A".code && code <= "Z".code)
 		|| (code >= "a".code && code <= "z".code)
 		|| (code >= "0".code && code <= "9".code)
 		|| code == "_".code;
 }
 
-inline function isNumber(code:Int) {
+inline function isNumber(code:Int):Bool {
 	return (code >= "0".code && code <= "9".code);
 }
 
-inline function isHexadecimal(c:Int) {
+inline function isHexadecimal(c:Int):Bool {
 	return isNumber(c) || (c >= "a".code && c <= "f".code) || (c >= "A".code && c <= "F".code);
 }
 
@@ -205,7 +205,7 @@ class Lexer {
 		return i < length ? fastCodeAt(input, i) : 0;
 	}
 
-	public inline function error(msg) {
+	public inline function error(msg):Error {
 		return new Error(msg, fileName, #if hscriptPos line, col, #end [], false);
 	}
 
@@ -215,7 +215,7 @@ class Lexer {
 	/**
 	 * Update the current token, and return it
 	 */
-	inline function update(type:TokenType, pos:Int, length:Int, #if hscriptPos line:Int, col:Int #end):Token {
+	inline function update(type:TokenType, pos:Int, length:Int, #if hscriptPos line:Int, col:Int #end):Token { // ? it updates `token`, so is there even a point to returning?
 		token.type = type;
 		token.start = pos;
 		token.length = length;
@@ -231,7 +231,7 @@ class Lexer {
 		#if hscriptPos col++; #end
 	}
 
-	inline function newline() {
+	inline function newline():Void {
 		pos++;
 		#if hscriptPos
 		line++;
@@ -242,7 +242,7 @@ class Lexer {
 	/**
 	 * Keep advancing until we hit a non-digit.
 	 */
-	inline function consumeDigits() {
+	inline function consumeDigits():Void {
 		while (isNumber(peek())) {
 			advance();
 		}
@@ -336,7 +336,7 @@ class Lexer {
 	}
 
 	// compiler conditionals
-	function doConditionals(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doConditionals(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		advance(); // consume #
 		final s = pos;
 		while (isIdentifierChar(peek()))
@@ -377,7 +377,7 @@ class Lexer {
 		return update(type, startPos, pos - startPos, #if hscriptPos startLine, startCol #end);
 	}
 
-	function doRegex(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doRegex(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		advance();
 		advance(); // ~/
 		while (true) {
@@ -398,7 +398,7 @@ class Lexer {
 		return update(LEReg, startPos, pos - startPos, #if hscriptPos startLine, startCol #end);
 	}
 
-	function doNumber(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doNumber(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		var float = false;
 
 		if (peek() == '0'.code && (peek(1) == 'x'.code || peek(1) == 'X'.code)) {
@@ -434,14 +434,14 @@ class Lexer {
 		return update(float ? LFloat : LInt, startPos, pos - startPos, #if hscriptPos startLine, startCol #end);
 	}
 
-	function doString(code:Int, startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doString(code:Int, startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		advance();
 		skipString(code);
 		return update(LString, startPos, pos - startPos, #if hscriptPos startLine, startCol #end);
 	}
 
 	// pos is after the opening quote, consumes the closing one
-	function skipString(q:Int) {
+	function skipString(q:Int):Void {
 		while (pos < length) {
 			final c = peek();
 			if (c == q) {
@@ -460,7 +460,7 @@ class Lexer {
 				advance();
 				if (peek() == '{'.code) {
 					advance();
-					skipInterp();
+					skipInterpo();
 				} else if (peek() == "$".code) {
 					advance();
 				}
@@ -471,7 +471,7 @@ class Lexer {
 		throw error("unterminated string");
 	}
 
-	function skipInterp() {
+	function skipInterpo():Void {
 		var depth = 1;
 		while (pos < length) {
 			final c = peek();
@@ -493,7 +493,7 @@ class Lexer {
 		throw error("unterminated string interpolation");
 	}
 
-	function doOperator(code:Int, startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doOperator(code:Int, startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		advance();
 
 		final type:TokenType = switch code {
@@ -686,7 +686,7 @@ class Lexer {
 		return update(type, startPos, pos - startPos, #if hscriptPos startLine, startCol #end);
 	}
 
-	function doIdentifiers(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end) {
+	function doIdentifiers(startPos:Int, #if hscriptPos startLine:Int, startCol:Int #end):Token {
 		while (pos < length && isIdentifierChar(peek())) {
 			advance();
 		}

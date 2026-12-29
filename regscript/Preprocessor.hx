@@ -32,7 +32,8 @@ class Preprocessor {
 		return (type == (Eof : Int) || (type >= (CIf : Int) && type <= (CEnd : Int))) ? filter(token) : token;
 	}
 
-	inline function acquire() { // acquire current (or pending) token
+	// TODO: rename this 
+	inline function acquire():Token { // acquire current (or pending) token
 		if (pending) {
 			pending = false;
 			return lexer.token; // pass the token back since we're finished with it
@@ -76,7 +77,7 @@ class Preprocessor {
 		}
 	}
 
-	inline function push(elseBranch:Bool) {
+	inline function push(elseBranch:Bool):Void {
 		if(nestDepth >= 31) throw lexer.error("nested too deep... max depth 31");
 
 		if(elseBranch) elseBits |= 1 << nestDepth;
@@ -85,13 +86,13 @@ class Preprocessor {
 		nestDepth++;
 	}
 
-	inline function pop() {
+	inline function pop():Void {
 		nestDepth--;
 		elseBits &= ~(1<<nestDepth);
 	}
 
 	// if the condition was false, skip to the next branch (or #end)
-	function skipBranch() {
+	function skipBranch():Void {
 		var depth = 0;
 
 		while (true) {
@@ -117,7 +118,7 @@ class Preprocessor {
 	}
 
 	// if a branch has been chosen, skip to the end
-	function skipToEnd() {
+	function skipToEnd():Void {
 		var depth = 0;
 
 		while (true) {
@@ -136,7 +137,7 @@ class Preprocessor {
 
 	// eval stuff below :3
 
-	function evalCondition() {
+	function evalCondition():Bool {
 		lexer.next();
 		final res = orExpr();
 		pending = true;

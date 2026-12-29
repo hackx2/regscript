@@ -74,7 +74,7 @@ enum abstract MapKind(Int) from Int to Int {
 /** upvalue descriptor **/
 abstract UpvalueDesc(Int) {
 	public inline function new(fromParent:Bool, parentSlot:Int) {
-		this = (parentSlot <<1) | (fromParent ? 1 : 0);
+		this = (parentSlot << 1) | (fromParent ? 1 : 0);
 	}
 
 	/**
@@ -82,13 +82,13 @@ abstract UpvalueDesc(Int) {
 	 * if false, reuse an enclosing funcs upvals
 	 */
 	public var fromParent(get,never):Bool;
-	inline function get_fromParent() {
+	inline function get_fromParent():Bool {
 		return (this & 1) != 0;
 	}
 
 	/** The parent slot the upvalue is tracking **/
 	public var parentSlot(get,never):Int;
-	inline function get_parentSlot() {
+	inline function get_parentSlot():Int {
 		return this >>> 1;
 	}
 }
@@ -125,7 +125,7 @@ final class Upvalue {
 	}
 
 	/** close the upvalue **/
-	inline function close() {
+	inline function close():Void {
 		state = CLOSED;
 		slot = -1;
 	}
@@ -225,7 +225,7 @@ final class Instruction {
 	 * @param register The register that receives the thrown value (if thrown).
 	 * @param distance Amount of instructions to skip, counted from the one after `TRY_BEGIN`, to reach the catch
 	 */
-	inline static function makeTryBegin(register:Int, distance:Int) {
+	inline static function makeTryBegin(register:Int, distance:Int):Int {
 		return makeInstructionBig(Op.TRY_BEGIN, register, distance + JUMP_OFFSET);
 	}
 
@@ -265,7 +265,7 @@ final class Instruction {
 		return (instruction >>> 14) & 0x3FFFF;
 	}
 
-	inline static function argumentJump(instruction:Int) {
+	inline static function argumentJump(instruction:Int):Int {
 		return argumentBig(instruction) - JUMP_OFFSET;
 	}
 }

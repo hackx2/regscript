@@ -38,15 +38,18 @@ final class Error {
 		#end
 	}
 
-	public static function errorToString(e:ErrorDef) {
-		return switch e {
-			case EInvalidAccess(name): 'Invalid access to field $name';
-			case ENotAFunction(name): '$name is not a function';
-		}
+	public function toString():String {
+		if (isStacktrace) return this.makeStacktrace();
+		
+		final file = fileName ?? '<unknown>';
+		#if hscriptPos
+		return '$file:$line:$col: $msg';
+		#else
+		return '$file: $msg';
+		#end
 	}
 
-	@:noCompletion
-	inline function makeStacktrace() {
+	inline function makeStacktrace():String {
 		final buf = new StringBuf();
 		buf.add(msg);
 
@@ -67,15 +70,11 @@ final class Error {
 		return buf.toString();
 	}
 
-	public function toString():String {
-		if (isStacktrace) return makeStacktrace();
-		
-		final file = fileName ?? '<unknown>';
-		#if hscriptPos
-		return '$file:$line:$col: $msg';
-		#else
-		return '$file: $msg';
-		#end
+	public static function errorToString(e:ErrorDef):String {
+		return switch e {
+			case EInvalidAccess(name): 'Invalid access to field $name';
+			case ENotAFunction(name): '$name is not a function';
+		}
 	}
 
 	public inline static function rethrow(e:Dynamic):Void { // fine here?
