@@ -649,6 +649,11 @@ class VM {
 			ints[slot] = v ? 1 : 0;
 		}
 
+		inline function setObj(slot:Int, v:Dynamic):Void {
+			kinds[slot] = KIND_OBJ;
+			objs[slot] = v;
+		}
+
 		while (true) {
 			final instruction = instructions[pc++];
 			final op:Op = Instruction.opcodeOf(instruction);
@@ -699,9 +704,9 @@ class VM {
 						case INT_KEYS: new IntMap<Dynamic>();
 						case _: new ObjectMap<Dynamic, Dynamic>();
 					}
-					this.writeSlot(slotA, map);
-				case NEW_ARRAY: this.writeSlot(slotA, ([]: Array<Dynamic>));
-				case NEW_OBJECT: this.writeSlot(slotA, {});
+					setObj(slotA, map);
+				case NEW_ARRAY: setObj(slotA, ([]: Array<Dynamic>));
+				case NEW_OBJECT: setObj(slotA, {});
 				case NEW_CLOSURE:
 					final argBig = Instruction.argumentBig(instruction);
 					final proto:FunctionProto = objs[constantsStart+argBig];
@@ -730,7 +735,7 @@ class VM {
 						}
 					}
 
-					this.writeSlot(slotA, new Closure(proto, upvals));
+					setObj(slotA, new Closure(proto, upvals));
 
 				case JUMP: pc += Instruction.argumentJump(instruction);
 				case JUMP_IF_FALSE: if (!isTruthy(slotA)) pc += Instruction.argumentJump(instruction);
