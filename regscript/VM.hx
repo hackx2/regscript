@@ -297,7 +297,7 @@ class VM {
 	var globalSlotCache = new Vector<Int>(Config.MAX_CONSTS, -1);
 	/** @param create - whether a slot should be made if not found **/
 	inline function globalSlotFor(constSlot:Int, create:Bool):Int {
-		var _slot:Int = globalSlotCache[constSlot] ?? -1;
+		var _slot:Int = globalSlotCache[constSlot];
 		if(_slot < 0) {
 			final name:String = this.objs[constSlot];
 			if(name == null) {
@@ -854,15 +854,7 @@ class VM {
 
 						refreshFrame();
 					} else if (Reflect.isFunction(callee)) {
-						final registersNeeded = currentClosure?.proto.registersNeeded;
-						final argTop = slotA + argB + 1;
-
-						if(registersNeeded != null) {
-							final regTop = firstRegister + registersNeeded;
-							nativeTop = regTop > argTop ? regTop : argTop;
-						} else {
-							nativeTop = argTop;
-						}
+						this.protectRegisters(slotA + argB + 1);
 
 						final args:Array<Dynamic> = [for (i in 1...argB + 1) this.toNative(this.readSlot(slotA + i))];
 						this.writeSlot(slotA, Reflect.callMethod(null, callee, args));
