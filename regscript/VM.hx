@@ -793,8 +793,14 @@ class VM {
 				case CLOSE_UPVALUES: closeUpvalues(slotA);
 
 				// global stuff
-				case GET_GLOBAL: copySlot(slotA, globalSlotFor(constantsStart + Instruction.argumentBig(instruction), false));
-				case SET_GLOBAL: copySlot(globalSlotFor(constantsStart + Instruction.argumentBig(instruction), true), slotA);
+				case GET_GLOBAL: 
+					final c = constantsStart + Instruction.argumentBig(instruction);
+					if(globalSlotCache[c] < 0) syncPc();
+					copySlot(slotA, globalSlotFor(c, false));
+				case SET_GLOBAL: 
+					final c = constantsStart + Instruction.argumentBig(instruction);
+					if(globalSlotCache[c] < 0) syncPc();
+					copySlot(globalSlotFor(c, true), slotA);
 
 				// arithmetic operations (USING MACROS :DDDDDDD)
 				case ADD: binop(setInt, setFloat, l + r);
