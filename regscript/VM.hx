@@ -118,14 +118,19 @@ class VM {
 	}
 
 	inline function copySlot(to:Int, from:Int):Void {
-		final kind = kinds[from];
-		kinds[to] = kind;
-		switch kind {
-			case KIND_INT, KIND_BOOL: ints[to] = ints[from];
-			case KIND_FLOAT: floats[to] = floats[from];
-			case KIND_OBJ: objs[to] = objs[from];
-			case _: // nothin' yes
+		// Only write to `objs` when the slot actually holds an object...
+		inline function _releaseObject(slot:Int):Void if(kinds[slot] == KIND_OBJ) {
+			objs[slot] = null;
 		}
+
+		final kind = kinds[from];
+		switch kind {
+			case KIND_INT, KIND_BOOL: _releaseObject(to); ints[to] = ints[from];
+			case KIND_FLOAT: _releaseObject(to); floats[to] = floats[from];
+			case KIND_OBJ: objs[to] = objs[from];
+			case _: _releaseObject(to);
+		}
+		kinds[to] = kind;
 	}
 
 	inline function clearSlot(slot:Int):Void {
