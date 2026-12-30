@@ -1197,6 +1197,15 @@ final class VMTest extends Test {
 			Instruction.makeInstruction(CALL, 0, 0)
 		], [get, "not overwritten", "overwritten lol"]);
 	}
+
+	function testTraceDefaultGlobal() {
+		assertInstructions(true, [
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstructionBig(GET_GLOBAL, 1, 1),
+			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
+			Instruction.makeInstruction(CALL, 1, 1)
+		], [true, "trace", "mrrp"]);
+	}
 }
 
 @:keep class DummyPoint {

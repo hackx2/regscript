@@ -45,6 +45,8 @@ class VM {
 
 	// ----
 
+	/** optional vm flags... defaults to Config.VM_FLAGS**/
+	public var flags:VMFlags;
 	public var fileName:String;
 
 	var nextConstantSlot = 0;
@@ -67,9 +69,6 @@ class VM {
 	var handlerTop:Int = 0;
 	var handlers:Vector<Handler>;
 
-	/** optional vm flags... defaults to Config.VM_FLAGS**/
-	public var flags:VMFlags;
-
 	public function new(fileName:String = "regscript.hx", ?globals:Map<String, Dynamic>, ?flags:VMFlags) {
 		this.fileName = fileName;
 		this.flags = flags ?? Config.VM_FLAGS;
@@ -82,6 +81,19 @@ class VM {
 
 		this.handlers = new Vector<Handler>(Config.MAX_CALL_DEPTH);
 		for(i in 0...handlers.length) handlers[i] = new Handler();
+
+		// load default globals
+		@:nullSafety(Off) {
+			this._setGlobal("trace", Reflect.makeVarArgs((args:Array<Dynamic>) -> {
+				haxe.Log.trace(args.join(', '), { //todo
+					fileName: this.fileName,
+					lineNumber: 0,
+					className: "",
+					methodName: ""
+				});
+				return null;
+			}));
+		}
 
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
