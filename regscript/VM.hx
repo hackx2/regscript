@@ -85,11 +85,22 @@ class VM {
 		// load default globals
 		@:nullSafety(Off) {
 			this._setGlobal("trace", Reflect.makeVarArgs((args:Array<Dynamic>) -> {
+				var line = 0, method = "";
+
+				final closure = this.currentClosure;
+				if(closure != null) {
+					final frame = makeFrame(closure, this.pc, this.fileName);
+					method = frame.name;
+					#if hscriptPos
+					line = frame.line;
+					#end
+				}
+
 				haxe.Log.trace(args.join(', '), { //todo
 					fileName: this.fileName,
-					lineNumber: 0,
+					lineNumber: line, // forcing this on me ig
 					className: "",
-					methodName: ""
+					methodName: method
 				});
 				return null;
 			}));

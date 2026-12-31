@@ -1199,12 +1199,19 @@ final class VMTest extends Test {
 	}
 
 	function testTraceDefaultGlobal() {
-		assertInstructions(true, [
+		final func = proto([
 			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
 			Instruction.makeInstructionBig(GET_GLOBAL, 1, 1),
 			Instruction.makeInstructionBig(LOAD_CONST, 2, 2),
-			Instruction.makeInstruction(CALL, 1, 1)
-		], [true, "trace", "mrrp"]);
+			Instruction.makeInstruction(CALL, 1, 1),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		], [true, "trace", "mrrp"], 0, 3, "trace");
+
+		#if hscriptPos
+		func.lines = [621, 621, 621, 621 , 621];
+		#end
+
+		Assert.equals(true, new VM().execute(func));
 	}
 }
 
