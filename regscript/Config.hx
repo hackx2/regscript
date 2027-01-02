@@ -9,5 +9,5 @@ final class Config {
 	public inline static final MAX_CALL_DEPTH = 2048;
 
 	/** default vm flags :3 **/
-	public static inline var VM_FLAGS:VMFlags = STRICT_ARITY | ANOTHER_FLAG_IDK;
+	public static inline var VM_FLAGS:VMFlags = STRICT_ARITY;
 }

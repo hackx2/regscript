@@ -82,32 +82,37 @@ class VM {
 		this.handlers = new Vector<Handler>(Config.MAX_CALL_DEPTH);
 		for(i in 0...handlers.length) handlers[i] = new Handler();
 
-		// load default globals
-		@:nullSafety(Off) {
-			this._setGlobal("trace", Reflect.makeVarArgs((args:Array<Dynamic>) -> {
-				var line = 0, method = "";
-
-				final closure = this.currentClosure;
-				if(closure != null) {
-					final frame = makeFrame(closure, this.pc, this.fileName);
-					method = frame.name;
-					#if hscriptPos
-					line = frame.line;
-					#end
-				}
-
-				haxe.Log.trace(args.join(', '), { //todo
-					fileName: this.fileName,
-					lineNumber: line, // forcing this on me ig
-					className: "",
-					methodName: method
-				});
-				return null;
-			}));
-		}
+		// Load default globals.
+		if((this.flags & NO_DEFAULT_GLOBALS) == 0) this.loadDefaultGlobals();
 
 		// load da globals
 		if(globals != null) for (n => v in globals) this._setGlobal(n, v);
+	}
+
+	function loadDefaultGlobals():Void @:nullSafety(Off) {
+		this._setGlobal("trace", Reflect.makeVarArgs((args:Array<Dynamic>) -> {
+			var line = 0, method = "";
+
+			final closure = this.currentClosure;
+			if(closure != null) {
+				final frame = makeFrame(closure, this.pc, this.fileName);
+				method = frame.name;
+				#if hscriptPos
+				line = frame.line;
+				#end
+			}
+
+			haxe.Log.trace(args.join(', '), { //todo
+				fileName: this.fileName,
+				lineNumber: line, // forcing this on me ig
+				className: "",
+				methodName: method
+			});
+			return null;
+		}));
+		this._setGlobal('Math', Math);
+		this._setGlobal('Std', Std);
+		this._setGlobal('StringTools', StringTools);
 	}
 
 	/** Read a slot (duh) **/

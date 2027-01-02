@@ -15,6 +15,7 @@ ORBL!! DELETE THIS ONCE EVERYTHING (yes, everything) HAS BEEN COMPLETED !!!!!!!!
 - [ ] Compiler
   - [ ] `for`, `while`, `break`, `continue`
   - [ ] enum abstracts
+  - [ ] `$type(expr)`
 - [ ] Deadcode Elimination / Optimizer stage
 - [ ] Register VM
   - [ ] Steal unsafe reflect from somewhere

@@ -211,7 +211,7 @@ final class VMTest extends Test {
 
 	function testComparison() {
 		// not
-		assertInstructions(0, [
+		assertInstructions(false, [
 			Instruction.makeInstruction(LOAD_BOOL, 1, 1), //load true
 			Instruction.makeInstruction(NOT, 0, 1)
 		]);
@@ -1212,6 +1212,16 @@ final class VMTest extends Test {
 		#end
 
 		Assert.equals(true, new VM().execute(func));
+	}
+
+	function testGlobalToLowerCase() {
+		final func = proto([
+			Instruction.makeInstructionBig(LOAD_CONST, 0, 0),
+			Instruction.makeInstruction(CALL_FIELD, 0, Instruction.constant(1), 0),
+			Instruction.makeInstruction(RETURN, 0, 1)
+		], ["MEeOw", "toLowerCase"], 0, 1, "lower");
+
+		Assert.equals("meeow", new VM().execute(func));
 	}
 }
 
